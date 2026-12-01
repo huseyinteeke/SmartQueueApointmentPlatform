@@ -1,5 +1,5 @@
 """
-Sample data generator for the BeeBooking database (Milestone 2, Section 7).
+Sample data generator for the BeeBooking database
 
 Fills the 14 tables in foreign key order with Faker data and parameterized raw SQL.
 Run from the project root after sql/schema.sql has been executed:
@@ -23,7 +23,7 @@ fake = Faker('tr_TR')
 Faker.seed(42)
 random.seed(42)
 
-# ---------------------------------------------------------------- sizes (Table "Data population", M2 Section 7)
+# ---------------------------------------------------------------- sizes (Table "Data population")
 N_OWNERS = 30
 N_EMPLOYEES = 100
 N_CUSTOMERS = 470
@@ -33,26 +33,47 @@ HISTORY_DAYS = 180          # six months of past appointments
 FUTURE_DAYS = 14            # two weeks of confirmed future appointments
 QUEUE_BUSINESSES = 10
 QUEUE_DAYS = 30
-SLOT_MIN = 15               # same step as Q-07
+SLOT_MIN = 15               
 
 # Every generated account gets this password so the team can log in while testing.
 DEMO_PASSWORD = 'Test1234!'
 
-# Business types: key = businesses.category ENUM value, 'label' is used in names like "Kuaför Ayşe".
-# categories: {category name: [(service name, duration_min, price), ...]}
+# Business types with their categories and services: (name, duration_min, price)
 # TODO: complete the lists (about 3 categories and 6 services per business)
 CATALOG = {
-    'hair_salon': {'label': 'Kuaför', 'categories': {
+    'Kuaför': {
         'Saç kesimi': [('Kadın saç kesimi', 45, 400), ('Erkek saç kesimi', 30, 250)],
         'Boya': [('Dip boya', 90, 900)],
         'Bakım': [('Fön', 30, 200)],
-    }},
-    'barber': {'label': 'Berber', 'categories': {}},
-    'beauty_center': {'label': 'Güzellik Merkezi', 'categories': {}},
-    'repair_shop': {'label': 'Tamir Atölyesi', 'categories': {}},
-    'service_center': {'label': 'Teknik Servis', 'categories': {}},
-    'other': {'label': 'Stüdyo', 'categories': {}},
+    },
+    'Berber': {},
+    'Güzellik merkezi': {},
+    'Diş kliniği': {},
+    'Veteriner': {},
 }
+
+# businesses.category ENUM value: (name prefix, opening hours Mon-Fri, Saturday hours)
+BUSINESS_TYPES = {
+    'hair_salon':     ('Kuaför',           ('09:00', '20:00'), ('09:00', '19:00')),
+    'barber':         ('Berber',           ('09:00', '21:00'), ('09:00', '21:00')),
+    'beauty_center':  ('Güzellik Merkezi', ('10:00', '20:00'), ('10:00', '18:00')),
+    'repair_shop':    ('Tamir Atölyesi',   ('08:30', '18:30'), ('09:00', '15:00')),
+    'service_center': ('Teknik Servis',    ('09:00', '18:00'), ('10:00', '16:00')),
+    'other':          ('Stüdyo',           ('10:00', '19:00'), ('10:00', '19:00')),
+}
+SUNDAY_HOURS = ('10:00', '18:00')
+
+# Faker's tr_TR addresses are not realistic, so addresses are built from these lists.
+DISTRICTS = {
+    'İstanbul': ['Kadıköy', 'Beşiktaş', 'Üsküdar', 'Şişli', 'Bakırköy'],
+    'Ankara': ['Çankaya', 'Keçiören', 'Yenimahalle', 'Etimesgut'],
+    'İzmir': ['Konak', 'Karşıyaka', 'Bornova', 'Buca'],
+    'Bursa': ['Nilüfer', 'Osmangazi', 'Yıldırım'],
+    'Antalya': ['Muratpaşa', 'Konyaaltı', 'Kepez'],
+    'Eskişehir': ['Tepebaşı', 'Odunpazarı'],
+}
+STREETS = ['Atatürk Caddesi', 'Cumhuriyet Caddesi', 'İstiklal Caddesi', 'Gazi Bulvarı', 'İnönü Caddesi',
+           'Fevzi Çakmak Sokak', 'Mimar Sinan Sokak', 'Lale Sokak', 'Gül Sokak', 'Okul Sokak', 'Bahar Sokak']
 
 
 # ---------------------------------------------------------------- database helpers
@@ -96,6 +117,11 @@ def reset(cur):
     cur.execute('SET FOREIGN_KEY_CHECKS = 1')
 
 
+def phone_number():
+    """Turkish mobile number like '0532 123 45 67' (Faker's formats can exceed VARCHAR(20))."""
+    return f'05{random.randint(30, 59)} {random.randint(100, 999)} {random.randint(10, 99)} {random.randint(10, 99)}'
+
+
 def random_datetime(start, end):
     """Random DATETIME between two datetimes."""
     return start + timedelta(seconds=random.randint(0, int((end - start).total_seconds())))
@@ -118,33 +144,76 @@ def seed_users(cur):
         for i in range(n):
             name = fake.name()
             email = f'{role}{i + 1}@beebooking.test'          # unique and easy to log in with
-            phone = fake.phone_number() if random.random() < 0.9 else None
+            phone = phone_number() if random.random() < 0.9 else None
             created = random_datetime(datetime.now() - timedelta(days=3 * 365), datetime.now() - timedelta(days=200))
             ids[role].append(insert_one(cur, sql, (name, email, pw, phone, role, True, created)))
 
-    # TODO: pick N_DELETED_CUSTOMERS customer ids and UPDATE them to the anonymized form (FR-03)
+    # Deleted accounts (FR-03): the row stays, personal data is removed.
+    # The last customers are used, so the active ones keep the simple e-mails customer1, customer2, ...
+    for uid in ids['customer'][-N_DELETED_CUSTOMERS:]:
+        cur.execute("UPDATE users SET full_name = 'Deleted user', email = %s, phone = NULL, is_active = FALSE "
+                    "WHERE user_id = %s", (f'deleted_{uid}@example.invalid', uid))
     return ids
 
 
 # ---------------------------------------------------------------- 2. business_owners (Hüseyin)
 def seed_business_owners(cur, owner_user_ids):
-    """One profile per owner user. Returns the list of owner_id values.
+    """One profile per owner user, about 80% verified by the admin.
 
-    TODO: company_title = fake.company(), unique 10-digit tax_number, about 80% is_verified with
-    verified_at later than created_at (others NULL).
+    Returns a list of dicts: {'id', 'verified', 'created'} (created is needed for the businesses).
     """
-    owner_ids = []
-    return owner_ids
+    sql = ('INSERT INTO business_owners (user_id, company_title, tax_number, is_verified, verified_at, created_at) '
+           'VALUES (%s, %s, %s, %s, %s, %s)')
+    cur.execute('SELECT user_id, created_at FROM users WHERE user_id IN (%s)' % ','.join(['%s'] * len(owner_user_ids)),
+                owner_user_ids)
+    user_created = dict(cur.fetchall())
+
+    tax_numbers = random.sample(range(10 ** 9, 10 ** 10), len(owner_user_ids))   # unique 10-digit numbers
+    owners = []
+    for uid, tax in zip(owner_user_ids, tax_numbers):
+        created = user_created[uid] + timedelta(hours=random.randint(1, 72))
+        verified = random.random() < 0.8
+        verified_at = created + timedelta(days=random.randint(1, 10)) if verified else None
+        oid = insert_one(cur, sql, (uid, fake.company(), str(tax), verified, verified_at, created))
+        owners.append({'id': oid, 'verified': verified, 'created': verified_at or created})
+    return owners
 
 
 # ---------------------------------------------------------------- 3. businesses (Hüseyin)
-def seed_businesses(cur, owner_ids):
-    """30 businesses, each owner has 1 or 2, spread over CITIES and all types in CATALOG.
+def seed_businesses(cur, owners):
+    """30 businesses spread over CITIES and all BUSINESS_TYPES.
 
-    Returns a list of dicts: {'id', 'type', 'owner_id'} so later steps know the business type.
-    TODO: name pattern like f'{type} {first_name}', fake.address(), a few is_active = FALSE.
+    Every verified owner gets 1 business and some of them get a second one, so the total is 30.
+    Owners still waiting for verification have no business yet.
+    Returns a list of dicts: {'id', 'type', 'owner_id', 'city'} so later steps know the business type.
     """
-    businesses = []
+    sql = ('INSERT INTO businesses (owner_id, name, category, city, address, phone, description, is_active, created_at) '
+           'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)')
+    n_businesses = 30
+    verified = [o for o in owners if o['verified']]
+    extra = max(0, n_businesses - len(verified))
+    slots = (verified + random.sample(verified, min(extra, len(verified))))[:n_businesses]
+    latest_start = datetime.now() - timedelta(days=HISTORY_DAYS + 1)   # open before the appointment history starts
+    types = [list(BUSINESS_TYPES)[i % len(BUSINESS_TYPES)] for i in range(len(slots))]
+    cities = [CITIES[i % len(CITIES)] for i in range(len(slots))]
+    random.shuffle(types)
+    random.shuffle(cities)
+
+    businesses, used_names = [], set()
+    for owner, btype, city in zip(slots, types, cities):
+        prefix = BUSINESS_TYPES[btype][0]
+        name = f'{prefix} {fake.first_name()}'
+        while name in used_names:
+            name = f'{prefix} {fake.first_name()}'
+        used_names.add(name)
+        address = (f'{random.choice(STREETS)} No: {random.randint(1, 150)}, '
+                   f'{random.choice(DISTRICTS[city])}, {city}')
+        description = f'{prefix} hizmetleri, {city}.' if random.random() < 0.7 else None
+        active = random.random() > 0.07                      # about 2 inactive businesses
+        created = min(owner['created'] + timedelta(days=random.randint(1, 30)), latest_start)
+        bid = insert_one(cur, sql, (owner['id'], name, btype, city, address, phone_number(), description,
+                                    active, created))
+        businesses.append({'id': bid, 'type': btype, 'owner_id': owner['id'], 'city': city})
     return businesses
 
 
@@ -152,10 +221,27 @@ def seed_businesses(cur, owner_ids):
 def seed_business_hours(cur, businesses):
     """Exactly 7 rows per business (day_of_week 0 = Monday ... 6 = Sunday).
 
+    Weekday and Saturday hours depend on the business type; about half of the businesses are closed on Sunday.
     Returns {business_id: {day: (open_time, close_time) or None}} for the schedule and appointment steps.
-    TODO: Sunday closed for about half; closed days have NULL times (matches the CHECK).
     """
-    hours = {}
+    sql = ('INSERT INTO business_hours (business_id, day_of_week, open_time, close_time, is_closed) '
+           'VALUES (%s, %s, %s, %s, %s)')
+    as_time = lambda s: time.fromisoformat(s)
+    hours, rows = {}, []
+    for b in businesses:
+        _, weekday, saturday = BUSINESS_TYPES[b['type']]
+        sunday = SUNDAY_HOURS if random.random() < 0.5 else None
+        week = {}
+        for day in range(7):
+            span = weekday if day < 5 else saturday if day == 5 else sunday
+            if span is None:
+                week[day] = None
+                rows.append((b['id'], day, None, None, True))
+            else:
+                week[day] = (as_time(span[0]), as_time(span[1]))
+                rows.append((b['id'], day, span[0], span[1], False))
+        hours[b['id']] = week
+    insert_many(cur, sql, rows)
     return hours
 
 
@@ -240,8 +326,8 @@ def main():
         if args.reset:
             reset(cur)
         users = seed_users(cur)
-        owner_ids = seed_business_owners(cur, users['owner'])
-        businesses = seed_businesses(cur, owner_ids)
+        owners = seed_business_owners(cur, users['owner'])
+        businesses = seed_businesses(cur, owners)
         hours = seed_business_hours(cur, businesses)
         services = seed_services(cur, businesses)
         staff, skills = seed_employees(cur, users['employee'], businesses, services)
