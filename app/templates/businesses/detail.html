@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}{{ b['name'] }} - Smart Queue{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('businesses.search') }}" class="btn btn-outline-secondary mb-3">
+        &larr; Back to businesses
+</a>
+<div class="container">
+    <div class="card mb-4">
+            <div class="card-body">
+	   <div class="d-flex justify-content-between align-items-start">
+	       <h1 class="h3 mb-1">{{ b["name"] }}</h1>
+		<span class="badge bg-secondary">{{ categories.get(b["category"],
+                    b["category"]) }}</span>
+                </div>
+      	   <p class="text-muted mb-3">Owner: {{ b["owner_name"] }}</p>
+
+                {% if b["description"] %}
+                    <p>{{ b["description"] }}</p>
+	   {% endif %}
+
+                <ul class="list-unstyled">
+                    <li><strong>City:</strong> {{ b["city"] }}</li>
+                    <li><strong>Address:</strong> {{ b["address"] }}</li>
+                    <li><strong>Phone:</strong> {{ b["phone"] }}</li>
+                </ul>
+	</div>
+    </div>
+    <h2 class="h5 mb-3">Opening Hours</h2>
+        <table class="table table-sm w-auto">
+	<tbody>
+                {% for h in hours %}
+		<tr>
+                        <th scope="row" class="pe-4">{{ day_names[h["day_of_week"]]
+                        }}</th>
+                        <td>{{ h["text"] }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+</div>
+
+
+{% endblock %}

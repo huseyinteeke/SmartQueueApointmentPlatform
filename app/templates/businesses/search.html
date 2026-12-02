@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Businesses - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h3 class="mb-3">Search for Businesses</h3>
+    <form method="get" action="{{ url_for('businesses.search') }}" class="row">
+        <div class="col-6">
+            <select class="form-select" name="city">
+                <option value="">All cities</option>
+                {% for c in cities %}
+                    <option value="{{ c }}" {% if c == city %}selected{% endif %}>{{ c }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-5">
+            <select class="form-select" name="category">
+                <option value="">All categories</option>
+                {% for c,l in categories.items() %}
+                    <option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ l }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-1">
+            <button type="submit" class="btn btn-primary">Search</button>
+        </div>
+    </form>
+</div>
+<div class="container mt-5">
+    {% if businesses %}
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Business</th>
+                  <th scope="col">City</th>
+                  <th scope="col">Category</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for b in businesses %}
+                    <tr style="position: relative;">
+                        <th scope="row">{{ loop.index }}</th>
+                        <td>
+                            <a href="{{ url_for('businesses.detail', business_id=b['business_id']) }}" class="stretched-link">
+                                {{ b["name"] }}
+                            </a>
+                        </td>
+                        <td>{{b["city"]}}</td>
+                        <td>{{categories[b['category']]}}</td>
+                    </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="alert alert-secondary">No businesses found.</div>
+    {% endif %}
+</div>
+{% endblock %}
