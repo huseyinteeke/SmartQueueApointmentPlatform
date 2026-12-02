@@ -43,7 +43,7 @@
                     <tr style="position: relative;">
                         <th scope="row">{{ loop.index }}</th>
                         <td>
-                            <a href="{{ url_for('businesses.detail', business_id=b['business_id']) }}" class="stretched-link">
+                            <a class="stretched-link text-decoration-none fw-semibold text-reset" href="{{ url_for('businesses.detail', business_id=b['business_id']) }}">
                                 {{ b["name"] }}
                             </a>
                         </td>

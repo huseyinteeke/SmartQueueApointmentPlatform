@@ -16,4 +16,7 @@ def create_app():
     from app.businesses import bp as businesses_bp
     app.register_blueprint(businesses_bp)
 
+    from app.services import bp as services_bp
+    app.register_blueprint(services_bp)
+
     return app

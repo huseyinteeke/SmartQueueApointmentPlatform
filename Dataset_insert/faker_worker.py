@@ -39,17 +39,37 @@ SLOT_MIN = 15
 DEMO_PASSWORD = 'Test1234!'
 
 # Business types with their categories and services: (name, duration_min, price)
-# TODO: complete the lists (about 3 categories and 6 services per business)
 CATALOG = {
-    'Kuaför': {
-        'Saç kesimi': [('Kadın saç kesimi', 45, 400), ('Erkek saç kesimi', 30, 250)],
-        'Boya': [('Dip boya', 90, 900)],
-        'Bakım': [('Fön', 30, 200)],
+    'hair_salon': {
+        'Saç Kesimi': [('Kadın Saç Kesimi', 45, 450), ('Erkek Saç Kesimi', 30, 250)],
+        'Boya & Renklendirme': [('Dip Boya', 90, 950), ('Röfle / Balyaj', 150, 2200)],
+        'Bakım & Şekillendirme': [('Fön', 30, 220), ('Keratin Bakımı', 90, 1400)],
     },
-    'Berber': {},
-    'Güzellik merkezi': {},
-    'Diş kliniği': {},
-    'Veteriner': {},
+    'barber': {
+        'Saç & Sakal': [('Saç Kesimi', 30, 250), ('Sakal Tıraşı', 20, 150)],
+        'Komple Paket': [('Saç + Sakal + Yıkama', 45, 380), ('Damat Tıraşı', 75, 900)],
+        'Bakım': [('Cilt Bakımı', 30, 300), ('Saç Şekillendirme', 20, 150)],
+    },
+    'beauty_center': {
+        'Cilt Bakımı': [('Klasik Cilt Bakımı', 60, 750), ('Hydrafacial', 60, 1300)],
+        'El & Ayak': [('Manikür', 45, 350), ('Pedikür', 45, 420)],
+        'Kirpik & Kaş': [('Kaş Laminasyonu', 45, 500), ('İpek Kirpik', 90, 1100)],
+    },
+    'repair_shop': {
+        'Ekran & Batarya': [('Ekran Değişimi', 60, 1800), ('Batarya Değişimi', 45, 950)],
+        'Donanım Onarımı': [('Şarj Soketi Tamiri', 45, 700), ('Anakart Onarımı', 120, 2500)],
+        'Bakım & Kontrol': [('Arıza Tespiti', 30, 250), ('Genel Temizlik & Bakım', 45, 450)],
+    },
+    'service_center': {
+        'Periyodik Bakım': [('Genel Kontrol', 45, 600), ('Filtre & Yağ Bakımı', 60, 1500)],
+        'Arıza & Onarım': [('Bilgisayarlı Arıza Tespiti', 30, 400), ('Parça Değişimi', 90, 1800)],
+        'Kurulum & Destek': [('Yazılım Güncelleme', 45, 500), ('Cihaz Kurulumu', 60, 650)],
+    },
+    'other': {
+        'Danışmanlık': [('Bireysel Görüşme', 45, 600), ('Detaylı Değerlendirme', 60, 850)],
+        'Seanslar': [('Standart Seans', 45, 550), ('Uzun Seans', 75, 900)],
+        'Paketler': [('Başlangıç Paketi', 60, 800), ('Takip Seansı', 30, 400)],
+    },
 }
 
 # businesses.category ENUM value: (name prefix, opening hours Mon-Fri, Saturday hours)
@@ -250,9 +270,34 @@ def seed_services(cur, businesses):
     """Categories and services from CATALOG for each business type.
 
     Returns {business_id: [{'id', 'duration', 'price', 'active'}]}.
-    TODO: small random variation on price and duration, about 10% inactive.
     """
+    cat_sql = ('INSERT INTO service_categories (business_id, name, description) '
+               'VALUES (%s, %s, %s)')
+    svc_sql = ('INSERT INTO services (business_id, category_id, name, description, duration_min, price, is_active) '
+               'VALUES (%s, %s, %s, %s, %s, %s, %s)')
+
     services = {}
+    for b in businesses:
+        bid = b['id']
+        catalog = CATALOG.get(b['type'], CATALOG['other'])
+        services[bid] = []
+
+        for cat_name, items in catalog.items():
+            cat_desc = f"{cat_name} hizmetleri." if random.random() < 0.6 else None
+            cat_id = insert_one(cur, cat_sql, (bid, cat_name, cat_desc))
+
+            for svc_name, base_dur, base_price in items:
+                duration = max(SLOT_MIN, base_dur + random.choice([-15, 0, 0, 15]))
+                price = round(base_price * random.uniform(0.85, 1.20), -1)
+                svc_desc = f"{cat_name}: {svc_name}." if random.random() < 0.7 else None
+                active = True if not services[bid] else random.random() > 0.10
+                sid = insert_one(cur, svc_sql, (bid, cat_id, svc_name, svc_desc, duration, price, active))
+                services[bid].append({
+                    'id': sid,
+                    'duration': duration,
+                    'price': price,
+                    'active': active,
+                })
     return services
 
 

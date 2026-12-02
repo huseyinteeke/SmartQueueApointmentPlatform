@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}{{b["name"]}} - Services - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <h2>{{b["name"]}} - Services</h2>
+    {% if categories %}
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Category Name</th>
+                  <th scope="col">Description</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for c in categories %}
+                    <tr style="position: relative;">
+                        <th scope="row">{{ loop.index }}</th>
+                        <td class="fw-semibold">{{ c["name"] }}</td>
+                        <td>{% if c["description"] %}{{ c["description"] }}{% else %}-{% endif %}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary"
+                                type="button"
+                                data-bs-toggle="collapse"
+                                data-bs-target="#cat-{{ c['category_id'] }}">
+                                    Services ({{ c["services"] | length }})
+                            </button>
+                        </td>
+                    </tr>
+                    <tr class="collapse" id="cat-{{ c['category_id'] }}">
+                        <td colspan="4">
+                        {% if c["services"] %}
+                            <table class="table table-sm mb-0">
+                                <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Service</th>
+                                    <th>Duration</th>
+                                    <th>Price</th>
+                                    <th>Status</th>
+                                </tr>
+                          		</thead>
+                                <tbody>
+                                    {% for s in c["services"] %}
+                                    <tr>
+                                        <th>{{ loop.index }}</th>
+                                        <td>{{s["name"]}}</td>
+                                        <td>{{s["duration"]}}</td>
+                                        <td>{{s["price"]}}</td>
+                                        <td>
+                                            
+                                            {% if s["status"] %}
+                                            Active
+                                            {% else %}
+                                            Not active
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        {% else %}
+                            <span class="text-muted">No services in this category.</span>
+                        {% endif %}
+                        </td>
+                    </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="alert alert-secondary">No services found.</div>
+    {% endif %}
+</div>
+{% endblock %}
