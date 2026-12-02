@@ -44,18 +44,19 @@
                           		</thead>
                                 <tbody>
                                     {% for s in c["services"] %}
-                                    <tr>
+                                    <tr style="position: relative;">
                                         <th>{{ loop.index }}</th>
                                         <td>{{s["name"]}}</td>
                                         <td>{{s["duration"]}}</td>
                                         <td>{{s["price"]}}</td>
                                         <td>
-                                            
-                                            {% if s["status"] %}
-                                            Active
-                                            {% else %}
-                                            Not active
-                                            {% endif %}
+                                            <a class="stretched-link text-decoration-none fw-semibold text-reset" href="{{ url_for('services.detail', service_id=s['service_id'])}}">
+                                                {% if s["status"] %}
+                                                Active
+                                                {% else %}
+                                                Not active
+                                                {% endif %}
+                                            </a>
                                         </td>
                                     </tr>
                                     {% endfor %}

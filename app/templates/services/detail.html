@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}{{ s['name'] }} - Smart Queue{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('services.list_buss_service', business_id=s['business_id']) }}" class="btn btn-outline-secondary mb-3">
+        &larr; Back to service list
+</a>
+<div class="container">
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start">
+                <h1 class="h3 mb-1">{{ s["name"] }}</h1>
+                <span class="badge bg-secondary">{{ c['name'] }}</span>
+            </div>
+            {% if s["description"] %}
+                <p>{{ s["description"] }}</p>
+            {% endif %}
+            <ul class="list-unstyled">
+                <li><strong>Duration:</strong> {{ s['duration_min'] }}</li>
+                <li><strong>Price:</strong> {{ s['price'] }}</li>
+                <li><strong>Status:</strong>
+                    {% if c['is_active'] %}
+                    Active
+                    {% else %}
+                    Not Active
+                    {% endif %}
+                </li>
+            </ul>
+            <a class="btn btn-primary" type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#employee_list">List Employees</a>
+            {% if employees %}
+                <table id="employee_list" class="collapse table table-hover">
+                    <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Name</th>
+                        <th>Title</th>
+                        <th>Status</th>
+                    </tr>
+                    </thead>
+                <tbody>
+                {% for e in employees %}
+                    <tr>
+                        <th>{{ loop.index }}</th>
+                        <td>{{e['full_name']}}</td>
+                        <td>{{e['job_title']}}</td>
+                        <td>
+                            {% if e['is_active'] %}
+                            Active
+                            {% else %}
+                            Not Active
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+                </table>
+            {% else %}
+                <span class="text-muted">No services in this category.</span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+
+{% endblock %}

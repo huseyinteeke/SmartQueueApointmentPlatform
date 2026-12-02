@@ -302,13 +302,87 @@ def seed_services(cur, businesses):
 
 
 # ---------------------------------------------------------------- 7-8. employees, employee_services
+JOB_TITLES = {
+    'hair_salon':     ['Kuaför', 'Saç Stilisti', 'Renklendirme Uzmanı', 'Stajyer Kuaför'],
+    'barber':         ['Usta Berber', 'Berber', 'Saç & Sakal Uzmanı'],
+    'beauty_center':  ['Güzellik Uzmanı', 'Estetisyen', 'Manikür / Pedikür Uzmanı'],
+    'repair_shop':    ['Teknisyen', 'Kıdemli Tamir Uzmanı', 'Elektronik Teknisyeni'],
+    'service_center': ['Servis Teknisyeni', 'Arıza Tespit Uzmanı', 'Bakım Teknisyeni'],
+    'other':          ['Uzman', 'Danışman', 'Kıdemli Uzman'],
+}
+
+
 def seed_employees(cur, employee_user_ids, businesses, services):
     """Spread the employee users over businesses (2 to 5 each), then assign 2 to 5 services of the same business.
 
     Returns {business_id: [employee_id, ...]} and {employee_id: [service_id, ...]}.
-    TODO: hire_date in the last 5 years; make sure every active service has at least one employee.
     """
+    emp_sql = ('INSERT INTO employees (user_id, business_id, job_title, hire_date, is_active) '
+               'VALUES (%s, %s, %s, %s, %s)')
+    es_sql = ('INSERT INTO employee_services (employee_id, service_id, assigned_at) '
+              'VALUES (%s, %s, %s)')
+
+    # Allocate 2 employees to every business first, then distribute the rest (up to 5 per business).
+    pool = list(employee_user_ids)
+    random.shuffle(pool)
+    assignments = {b['id']: [] for b in businesses}
+    for b in businesses:
+        for _ in range(2):
+            if pool:
+                assignments[b['id']].append(pool.pop())
+    eligible = [b['id'] for b in businesses]
+    while pool and eligible:
+        bid = random.choice(eligible)
+        assignments[bid].append(pool.pop())
+        if len(assignments[bid]) >= 5:
+            eligible.remove(bid)
+
     staff, skills = {}, {}
+    es_rows = []
+    today = date.today()
+    now = datetime.now()
+
+    for b in businesses:
+        bid = b['id']
+        titles = JOB_TITLES.get(b['type'], JOB_TITLES['other'])
+        staff[bid] = []
+        active_emp_ids = []
+
+        for idx, uid in enumerate(assignments[bid]):
+            title = random.choice(titles)
+            hire_date = today - timedelta(days=random.randint(30, 5 * 365))
+            active = True if idx < 2 else random.random() > 0.08
+            eid = insert_one(cur, emp_sql, (uid, bid, title, hire_date, active))
+            staff[bid].append(eid)
+            skills[eid] = []
+            if active:
+                active_emp_ids.append(eid)
+
+        biz_svcs = [s['id'] for s in services.get(bid, []) if s['active']]
+        if not biz_svcs:
+            biz_svcs = [s['id'] for s in services.get(bid, [])]
+        if not biz_svcs:
+            continue
+
+        covered = set()
+        for eid in staff[bid]:
+            k = random.randint(min(2, len(biz_svcs)), min(5, len(biz_svcs)))
+            chosen = random.sample(biz_svcs, k)
+            skills[eid].extend(chosen)
+            covered.update(chosen)
+
+        # Guarantee every active service has at least one employee.
+        target_pool = active_emp_ids or staff[bid]
+        for sid in biz_svcs:
+            if sid not in covered:
+                eid = random.choice(target_pool)
+                skills[eid].append(sid)
+
+        for eid in staff[bid]:
+            for sid in skills[eid]:
+                es_rows.append((eid, sid, now))
+
+    insert_many(cur, es_sql, es_rows)
     return staff, skills
 
 

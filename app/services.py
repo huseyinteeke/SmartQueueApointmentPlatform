@@ -32,6 +32,27 @@ def list_buss_service(business_id):
         abort(404)
     return render_template("services/list.html", categories=categories, b=business, services=services)
 
-@bp.route("/services/<int:business_id>")
+@bp.route("/services/<int:service_id>")
 def detail(service_id):
-    return
+    service = query(
+        "SELECT business_id, category_id, name, description, duration_min, price, is_active, created_at "
+        "FROM services "
+        "WHERE service_id = %s", (service_id,), one=True
+    )
+
+    category = query(
+        "SELECT name "
+        "FROM service_categories "
+        "WHERE category_id = (SELECT category_id FROM services WHERE service_id = %s)",
+        (service_id,), one=True
+    )
+
+    employees = query(
+        "SELECT e.employee_id, u.full_name, e.job_title, e.hire_date, e.is_active "
+        "FROM employees e "
+        "JOIN employee_services es ON es.employee_id = e.employee_id "
+        "JOIN users u ON u.user_id = e.user_id "
+        "WHERE es.service_id = %s AND e.is_active = TRUE "
+        "ORDER BY u.full_name;", (service_id,)
+    )
+    return render_template("services/detail.html", s=service, employees=employees, c=category)
