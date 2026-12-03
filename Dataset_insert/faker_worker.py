@@ -431,6 +431,119 @@ def seed_queues(cur, businesses, services, staff, hours, customer_ids):
     Entries: ticket_no from 1 in every queue, joined_at < called_at < served_at inside opening hours,
     never more entries than max_capacity, served_by an employee of the same business.
     """
+    q_sql = (
+        'INSERT INTO queues (business_id, service_id, queue_date, max_capacity, status, avg_service_min, created_at) '
+        'VALUES (%s, %s, %s, %s, %s, %s, %s)'
+    )
+    e_sql = (
+        'INSERT INTO queue_entries (queue_id, customer_id, ticket_no, status, joined_at, called_at, served_at, served_by) '
+        'VALUES (%s, %s, %s, %s, %s, %s, %s, %s)'
+    )
+
+    eligible_businesses = [b for b in businesses if staff.get(b['id'])]
+    selected = eligible_businesses[:QUEUE_BUSINESSES]
+    active_customers = customer_ids[:-N_DELETED_CUSTOMERS] or customer_ids
+
+    today = date.today()
+    now = datetime.now()
+    entry_rows = []
+
+    for b in selected:
+        bid = b['id']
+        biz_staff = staff[bid]
+        biz_services = [s for s in services.get(bid, []) if s['active']] or services.get(bid, [])
+
+        # Collect QUEUE_DAYS open dates walking backwards from today (inclusive)
+        open_dates = []
+        offset = 0
+        while len(open_dates) < QUEUE_DAYS and offset < QUEUE_DAYS * 2:
+            qdate = today - timedelta(days=offset)
+            span = hours.get(bid, {}).get(qdate.weekday())
+            if span is not None:
+                open_dates.append((qdate, span))
+            offset += 1
+        open_dates.reverse()
+
+        for qdate, (open_t, close_t) in open_dates:
+            is_today = (qdate == today)
+            chosen_svc = random.choice(biz_services) if (biz_services and random.random() < 0.5) else None
+            service_id = chosen_svc['id'] if chosen_svc else None
+            avg_service_min = chosen_svc['duration'] if chosen_svc else random.choice([10, 15, 20, 25, 30])
+            max_capacity = random.randint(25, 45)
+            q_status = 'open' if is_today else 'closed'
+
+            open_dt = datetime.combine(qdate, open_t)
+            close_dt = datetime.combine(qdate, close_t)
+            created_at = open_dt - timedelta(minutes=15)
+
+            qid = insert_one(cur, q_sql, (bid, service_id, qdate, max_capacity, q_status, avg_service_min, created_at))
+
+            # Around 15 entries per queue on average (~4,500 rows across 300 queues), never exceeding max_capacity
+            n_entries = random.randint(10, min(20, max_capacity))
+            open_minutes = max(60, int((close_dt - open_dt).total_seconds() // 60) - 30)
+
+            if is_today:
+                # Keep today's live entries in a realistic window so public display, Q-09, and call-next work immediately
+                elapsed_min = int((now - open_dt).total_seconds() // 60)
+                window_min = min(open_minutes, max(90, elapsed_min))
+                arrival_offsets = sorted(random.randint(0, window_min) for _ in range(n_entries))
+                served_cutoff = max(2, n_entries - random.randint(5, 8))
+                called_idx = min(served_cutoff, n_entries - 1)
+                cust_pool = active_customers
+            else:
+                # Weight arrivals slightly toward midday/afternoon so busiest-hours stats show clear peaks
+                arrival_offsets = []
+                for _ in range(n_entries):
+                    if random.random() < 0.55:
+                        # Peak band: 25% to 75% into the workday (roughly 11:00 - 16:30)
+                        lo = int(open_minutes * 0.25)
+                        hi = max(lo + 1, int(open_minutes * 0.75))
+                        arrival_offsets.append(random.randint(lo, hi))
+                    else:
+                        arrival_offsets.append(random.randint(0, open_minutes))
+                arrival_offsets.sort()
+                cust_pool = customer_ids
+
+            for idx, arr_min in enumerate(arrival_offsets):
+                ticket_no = idx + 1
+                cid = random.choice(cust_pool)
+                joined_at = open_dt + timedelta(minutes=arr_min, seconds=random.randint(0, 59))
+
+                if is_today:
+                    if idx < called_idx:
+                        status = random.choices(['served', 'no_show', 'left'], weights=[75, 13, 12])[0]
+                    elif idx == called_idx:
+                        status = 'called'
+                    else:
+                        status = 'waiting'
+                else:
+                    status = random.choices(['served', 'no_show', 'left'], weights=[78, 12, 10])[0]
+
+                if status == 'served':
+                    wait_min = random.randint(3, 35)
+                    svc_min = random.randint(max(5, avg_service_min - 5), avg_service_min + 15)
+                    called_at = joined_at + timedelta(minutes=wait_min, seconds=random.randint(1, 59))
+                    served_at = called_at + timedelta(minutes=svc_min, seconds=random.randint(1, 59))
+                    served_by = random.choice(biz_staff)
+                elif status == 'called':
+                    wait_min = random.randint(3, 25)
+                    called_at = joined_at + timedelta(minutes=wait_min, seconds=random.randint(1, 59))
+                    served_at = None
+                    served_by = random.choice(biz_staff)
+                elif status == 'no_show':
+                    wait_min = random.randint(3, 30)
+                    called_at = joined_at + timedelta(minutes=wait_min, seconds=random.randint(1, 59))
+                    served_at = None
+                    served_by = random.choice(biz_staff)
+                else:
+                    # 'waiting' or 'left'
+                    called_at = None
+                    served_at = None
+                    served_by = None
+
+                entry_rows.append((qid, cid, ticket_no, status, joined_at, called_at, served_at, served_by))
+
+    insert_many(cur, e_sql, entry_rows)
 
 
 # ---------------------------------------------------------------- main
