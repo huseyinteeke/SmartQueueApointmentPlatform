@@ -19,4 +19,7 @@ def create_app():
     from app.services import bp as services_bp
     app.register_blueprint(services_bp)
 
+    from app.queues import bp as queues_bp
+    app.register_blueprint(queues_bp)
+
     return app

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block title %}Virtual Queues - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Open Virtual Queues</h1>
+    <span class="badge bg-info text-dark">Live</span>
+</div>
+
+{% if open_queues %}
+<div class="row row-cols-1 row-cols-md-2 g-3 mb-5">
+    {% for q in open_queues %}
+    <div class="col">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <h2 class="h5 mb-0">{{ q['business_name'] }}</h2>
+                        <small class="text-muted">{{ q['city'] }} &middot; {{ q['service_name'] }}</small>
+                    </div>
+                    <span class="badge bg-success">Open</span>
+                </div>
+                <div class="row text-center my-3">
+                    <div class="col-4">
+                        <div class="text-muted small">Serving</div>
+                        <div class="fs-4 fw-bold text-primary">
+                            {% if q['serving_ticket'] %}#{{ q['serving_ticket'] }}{% else %}&mdash;{% endif %}
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="text-muted small">Waiting</div>
+                        <div class="fs-4 fw-bold">{{ q['waiting_count'] }}</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="text-muted small">Capacity</div>
+                        <div class="fs-4 fw-bold">{{ q['total_entries'] }}/{{ q['max_capacity'] }}</div>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-sm btn-primary" href="{{ url_for('queues.public_display', business_id=q['business_id']) }}">Public Display / Join</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('queues.employee_desk', queue_id=q['queue_id']) }}">Employee Desk</a>
+                    <a class="btn btn-sm btn-outline-dark" href="{{ url_for('queues.statistics', business_id=q['business_id']) }}">Stats</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-secondary mb-4">There are currently no open virtual queues.</div>
+{% endif %}
+
+<h2 class="h4 mb-3">Businesses with Virtual Queues</h2>
+{% if businesses %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr>
+                <th>Business</th>
+                <th>City</th>
+                <th>Open Queues</th>
+                <th>Total Queues</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for b in businesses %}
+            <tr>
+                <td><a href="{{ url_for('businesses.detail', business_id=b['business_id']) }}">{{ b['name'] }}</a></td>
+                <td>{{ b['city'] }}</td>
+                <td><span class="badge bg-{{ 'success' if b['open_count'] > 0 else 'secondary' }}">{{ b['open_count'] }}</span></td>
+                <td>{{ b['queue_count'] }}</td>
+                <td class="d-flex flex-wrap gap-1">
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('queues.public_display', business_id=b['business_id']) }}">Display</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('queues.manage_queues', business_id=b['business_id']) }}">Manage</a>
+                    <a class="btn btn-sm btn-outline-dark" href="{{ url_for('queues.statistics', business_id=b['business_id']) }}">Statistics</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted">No businesses have created queues yet. Open a business page to create one.</p>
+{% endif %}
+{% endblock %}

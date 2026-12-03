@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}Employee Desk - Queue #{{ q['queue_id'] }} - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <a href="{{ url_for('queues.public_display', business_id=q['business_id']) }}" class="btn btn-sm btn-outline-secondary mb-2">&larr; Back to Queue Display</a>
+        <h1 class="h3 mb-0">Employee Queue Desk &mdash; {{ q['business_name'] }}</h1>
+        <small class="text-muted">Queue #{{ q['queue_id'] }} &middot; {{ q['service_name'] }} &middot; {{ q['queue_date'] }} &middot; Status: {{ q['status'] }}</small>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('queues.manage_queues', business_id=q['business_id']) }}">Manage Queues</a>
+</div>
+
+<div class="card border-primary mb-4">
+    <div class="card-header bg-primary text-white fw-semibold">Call Next Customer (FR-33)</div>
+    <div class="card-body">
+        {% if employees %}
+        <form method="post" action="{{ url_for('queues.call_next', queue_id=q['queue_id']) }}" class="row g-2 align-items-end">
+            <div class="col-md-6">
+                <label for="employee_id" class="form-label">Serving Employee</label>
+                <select class="form-select" id="employee_id" name="employee_id" required>
+                    {% for emp in employees %}
+                    <option value="{{ emp['employee_id'] }}">{{ emp['full_name'] }} ({{ emp['job_title'] }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6">
+                <button type="submit" class="btn btn-primary" {% if not waiting_entries %}disabled{% endif %}>
+                    Call Next Waiting Ticket
+                    {% if waiting_entries %}(#{{ waiting_entries[0]['ticket_no'] }}){% endif %}
+                </button>
+            </div>
+        </form>
+        {% else %}
+        <div class="alert alert-warning mb-0">No active employees found for this business.</div>
+        {% endif %}
+    </div>
+</div>
+
+<h2 class="h5 mb-2">Currently Called ({{ called_entries|length }})</h2>
+{% if called_entries %}
+<div class="table-responsive mb-4">
+    <table class="table table-bordered align-middle">
+        <thead class="table-primary">
+            <tr>
+                <th>Ticket</th>
+                <th>Customer</th>
+                <th>Phone</th>
+                <th>Called By</th>
+                <th>Called At</th>
+                <th>Mark Result</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for e in called_entries %}
+            <tr>
+                <td class="fs-5 fw-bold">#{{ e['ticket_no'] }}</td>
+                <td>{{ e['customer_name'] }}</td>
+                <td>{{ e['customer_phone'] or '—' }}</td>
+                <td>{{ e['served_by_name'] or '—' }}</td>
+                <td>{{ e['called_at'] }}</td>
+                <td class="d-flex gap-2">
+                    <form method="post" action="{{ url_for('queues.mark_entry_status', entry_id=e['entry_id']) }}">
+                        <input type="hidden" name="status" value="served">
+                        <button type="submit" class="btn btn-sm btn-success">Mark Served</button>
+                    </form>
+                    <form method="post" action="{{ url_for('queues.mark_entry_status', entry_id=e['entry_id']) }}">
+                        <input type="hidden" name="status" value="no_show">
+                        <button type="submit" class="btn btn-sm btn-danger">Mark No-Show</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted mb-4">No ticket is currently called.</p>
+{% endif %}
+
+<h2 class="h5 mb-2">Waiting List ({{ waiting_entries|length }})</h2>
+{% if waiting_entries %}
+<div class="table-responsive mb-4">
+    <table class="table table-sm table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Ticket</th>
+                <th>Customer</th>
+                <th>Joined At</th>
+                <th>Track</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for e in waiting_entries %}
+            <tr>
+                <td><strong>#{{ e['ticket_no'] }}</strong></td>
+                <td>{{ e['customer_name'] }}</td>
+                <td>{{ e['joined_at'] }}</td>
+                <td><a class="btn btn-sm btn-outline-primary" href="{{ url_for('queues.ticket_status', entry_id=e['entry_id']) }}">Status</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted mb-4">No customers are waiting right now.</p>
+{% endif %}
+
+<h2 class="h5 mb-2">Completed / Closed Entries ({{ finished_entries|length }})</h2>
+{% if finished_entries %}
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>Ticket</th>
+                <th>Customer</th>
+                <th>Status</th>
+                <th>Served By</th>
+                <th>Joined</th>
+                <th>Called</th>
+                <th>Served</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for e in finished_entries %}
+            <tr>
+                <td>#{{ e['ticket_no'] }}</td>
+                <td>{{ e['customer_name'] }}</td>
+                <td>
+                    <span class="badge bg-{% if e['status'] == 'served' %}success{% elif e['status'] == 'no_show' %}danger{% else %}secondary{% endif %}">
+                        {{ e['status'] }}
+                    </span>
+                </td>
+                <td>{{ e['served_by_name'] or '—' }}</td>
+                <td>{{ e['joined_at'] }}</td>
+                <td>{{ e['called_at'] or '—' }}</td>
+                <td>{{ e['served_at'] or '—' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted">No completed entries in this queue yet.</p>
+{% endif %}
+{% endblock %}
