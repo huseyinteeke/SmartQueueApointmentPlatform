@@ -1,4 +1,4 @@
--- Q-01: Top-rated businesses in a city and category (FR-06), Hüseyin Teke
+-- Hüseyin Teke
 -- JOIN over four tables, AVG and COUNT, GROUP BY business, HAVING at least 5 reviews,
 -- ordered by average rating. Needs the appointments and reviews seed data.
 

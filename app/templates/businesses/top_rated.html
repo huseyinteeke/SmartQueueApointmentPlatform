@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}Top Rated Businesses - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-1">Top Rated Businesses</h2>
+    <p class="text-muted mb-4">Businesses with at least 5 reviews, ranked by average rating. <span class="badge bg-secondary">Q-01</span></p>
+
+    <form class="row g-2 mb-4" method="get">
+        <div class="col-auto">
+            <select name="city" class="form-select" required>
+                <option value="">Select city…</option>
+                {% for c in cities %}
+                <option value="{{ c }}" {% if city == c %}selected{% endif %}>{{ c }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-auto">
+            <select name="category" class="form-select" required>
+                <option value="">Select category…</option>
+                {% for key, label in categories.items() %}
+                <option value="{{ key }}" {% if category == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Search</button>
+            {% if city or category %}
+            <a href="{{ url_for('businesses.top_rated') }}" class="btn btn-outline-secondary">Clear</a>
+            {% endif %}
+        </div>
+    </form>
+
+    {% if city and category %}
+        {% if results %}
+        <table class="table table-hover align-middle">
+            <thead class="table-dark">
+                <tr>
+                    <th>#</th>
+                    <th>Business</th>
+                    <th>City</th>
+                    <th>Avg Rating</th>
+                    <th>Reviews</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for b in results %}
+            <tr>
+                <td class="text-muted">{{ loop.index }}</td>
+                <td class="fw-semibold">{{ b["name"] }}</td>
+                <td>{{ b["city"] }}</td>
+                <td>
+                    <span class="badge bg-warning text-dark fs-6">
+                        ★ {{ b["avg_rating"] }}
+                    </span>
+                </td>
+                <td>{{ b["review_count"] }} reviews</td>
+                <td>
+                    <a href="{{ url_for('businesses.detail', business_id=b['business_id']) }}"
+                       class="btn btn-sm btn-outline-secondary">View</a>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="alert alert-secondary">
+            No businesses with 5+ reviews found for <strong>{{ categories[category] }}</strong> in <strong>{{ city }}</strong>.
+        </div>
+        {% endif %}
+    {% else %}
+    <div class="alert alert-info">Select a city and category to see top-rated businesses.</div>
+    {% endif %}
+</div>
+{% endblock %}

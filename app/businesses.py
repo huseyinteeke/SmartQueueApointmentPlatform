@@ -1,9 +1,27 @@
-"""Business search and business page (FR-05, FR-06), raw SQL only."""
+"""Business search, business page and top-rated query (FR-05, FR-06), raw SQL only."""
 from flask import Blueprint, abort, render_template, request
 
 from app.db import query
 
 bp = Blueprint("businesses", __name__, url_prefix="/businesses")
+
+_TOP_RATED_SQL = """
+SELECT b.business_id,
+       b.name,
+       b.city,
+       ROUND(AVG(r.rating), 2) AS avg_rating,
+       COUNT(r.review_id)      AS review_count
+FROM businesses b
+JOIN services s     ON s.business_id = b.business_id
+JOIN appointments a ON a.service_id  = s.service_id
+JOIN reviews r      ON r.appointment_id = a.appointment_id
+WHERE b.is_active = TRUE
+  AND b.city     = %s
+  AND b.category = %s
+GROUP BY b.business_id, b.name, b.city
+HAVING COUNT(r.review_id) >= 5
+ORDER BY avg_rating DESC, review_count DESC
+"""
 
 CATEGORY_LABELS = {
     "hair_salon": "Hair salon",
@@ -60,3 +78,21 @@ def detail(business_id):
         h["text"] = "Closed" if h["is_closed"] else f"{hhmm(h['open_time'])} to {hhmm(h['close_time'])}"
     return render_template("businesses/detail.html", b=business, hours=hours,
                            categories=CATEGORY_LABELS, day_names=DAY_NAMES)
+
+
+@bp.route("/top-rated")
+def top_rated():
+    """Q-01: top-rated businesses filtered by city and category (FR-06)."""
+    city     = request.args.get("city", "")
+    category = request.args.get("category", "")
+
+    results = []
+    if city and category:
+        results = query(_TOP_RATED_SQL, (city, category))
+
+    cities = [r["city"] for r in query(
+        "SELECT DISTINCT city FROM businesses WHERE is_active = TRUE ORDER BY city")]
+    return render_template("businesses/top_rated.html",
+                           results=results, cities=cities,
+                           categories=CATEGORY_LABELS,
+                           city=city, category=category)
