@@ -21,5 +21,7 @@ def create_app():
 
     from app.queues import bp as queues_bp
     app.register_blueprint(queues_bp)
+    from app.users import bp as users_bp
+    app.register_blueprint(users_bp)
 
     return app

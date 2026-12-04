@@ -388,17 +388,65 @@ def seed_employees(cur, employee_user_ids, businesses, services):
 
 # ---------------------------------------------------------------- 9-10. employee_schedules, employee_time_off
 def seed_schedules(cur, staff, hours):
-    """5 working days per employee, shifts inside business hours and never overlapping.
-
-    Returns {employee_id: {day: [(start, end), ...]}}.
-    """
+    """Insert weekly shifts and return them by employee and weekday."""
+    sql = (
+        "INSERT INTO employee_schedules "
+        "(employee_id, day_of_week, start_time, end_time) "
+        "VALUES (%s, %s, %s, %s)"
+    )
     shifts = {}
+    rows = []
+    today = date.today()
+
+    for business_id, employee_ids in staff.items():
+        week = hours[business_id]
+        open_days = [day for day, span in week.items() if span is not None]
+
+        for employee_id in employee_ids:
+            working_days = random.sample(open_days, min(5, len(open_days)))
+            shifts[employee_id] = {}
+
+            for day in sorted(working_days):
+                start, closing = week[day]
+                end = min(
+                    datetime.combine(today, start) + timedelta(hours=8),
+                    datetime.combine(today, closing),
+                ).time()
+
+                rows.append((employee_id, day, start.isoformat(), end.isoformat()))
+                shifts[employee_id][day] = [(start, end)]
+
+    insert_many(cur, sql, rows)
     return shifts
 
 
 def seed_time_off(cur, staff):
-    """About 60 periods of 1 to 10 days. Returns {employee_id: [(start_date, end_date), ...]}."""
+    """Insert upcoming vacation periods and return them by employee."""
+    sql = (
+        "INSERT INTO employee_time_off "
+        "(employee_id, start_date, end_date, reason) "
+        "VALUES (%s, %s, %s, %s)"
+    )
+    employee_ids = [
+        employee_id
+        for business_staff in staff.values()
+        for employee_id in business_staff
+    ]
+    employees_on_leave = random.sample(employee_ids, min(60, len(employee_ids)))
     time_off = {}
+    rows = []
+    today = date.today()
+
+    for employee_id in employees_on_leave:
+        length = random.randint(1, min(10, FUTURE_DAYS))
+        first_day = random.randint(1, FUTURE_DAYS - length + 1)
+        start = today + timedelta(days=first_day)
+        end = start + timedelta(days=length - 1)
+
+        rows.append((employee_id, start, end, "vacation"))
+        time_off[employee_id] = [(start, end)]
+
+    insert_many(cur, sql, rows)
     return time_off
 
 

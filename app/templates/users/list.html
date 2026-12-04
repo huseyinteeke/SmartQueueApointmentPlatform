@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}Users - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-3">Users</h2>
+
+    <form class="row g-2 mb-4" method="get">
+        <div class="col-auto">
+            <select name="role" class="form-select">
+                <option value="">All roles</option>
+                {% for key, (label, color) in role_labels.items() %}
+                <option value="{{ key }}" {% if selected_role == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-outline-primary">Filter</button>
+            {% if selected_role %}
+            <a href="{{ url_for('users.list_users') }}" class="btn btn-outline-secondary">Clear</a>
+            {% endif %}
+        </div>
+    </form>
+
+    {% if users %}
+    <table class="table table-hover align-middle">
+        <thead class="table-dark">
+            <tr>
+                <th>#</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for u in users %}
+            <tr>
+                <td class="text-muted">{{ u["user_id"] }}</td>
+                <td class="fw-semibold">{{ u["full_name"] }}</td>
+                <td>{{ u["email"] }}</td>
+                <td>{{ u["phone"] or "-" }}</td>
+                <td>
+                    {% set label, color = role_labels[u["role"]] %}
+                    <span class="badge bg-{{ color }}">{{ label }}</span>
+                </td>
+                <td>
+                    {% if u["is_active"] %}
+                    <span class="badge bg-success-subtle text-success border border-success">Active</span>
+                    {% else %}
+                    <span class="badge bg-secondary-subtle text-secondary border border-secondary">Inactive</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{{ url_for('users.detail', user_id=u['user_id']) }}"
+                       class="btn btn-sm btn-outline-secondary">View</a>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <p class="text-muted small">{{ users | length }} user(s) found.</p>
+    {% else %}
+    <div class="alert alert-secondary">No users found.</div>
+    {% endif %}
+</div>
+{% endblock %}

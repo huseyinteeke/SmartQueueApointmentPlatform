@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block title %}{{ u["full_name"] }} - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+
+    <a href="{{ url_for('users.list_users') }}" class="btn btn-outline-secondary mb-3">&larr; Back to users</a>
+
+    {% set label, color = role_labels[u["role"]] %}
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start">
+                <h2 class="h3 mb-1">{{ u["full_name"] }}</h2>
+                <span class="badge bg-{{ color }} fs-6">{{ label }}</span>
+            </div>
+            <ul class="list-unstyled mt-3 mb-0">
+                <li><strong>Email:</strong> {{ u["email"] }}</li>
+                <li><strong>Phone:</strong> {{ u["phone"] or "-" }}</li>
+                <li><strong>Member since:</strong> {{ u["created_at"].strftime("%d %b %Y") }}</li>
+                <li><strong>Status:</strong>
+                    {% if u["is_active"] %}
+                    <span class="text-success">Active</span>
+                    {% else %}
+                    <span class="text-secondary">Inactive</span>
+                    {% endif %}
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    {# ── OWNER ─────────────────────────────────────────────────── #}
+    {% if u["role"] == "owner" %}
+    <h4 class="mb-3">Owner Details</h4>
+    {% if owner_info %}
+    <div class="card mb-4">
+        <div class="card-body">
+            <ul class="list-unstyled mb-0">
+                <li><strong>Company:</strong> {{ owner_info["company_title"] or "-" }}</li>
+                <li><strong>Tax number:</strong> {{ owner_info["tax_number"] or "-" }}</li>
+                <li><strong>Verified:</strong>
+                    {% if owner_info["is_verified"] %}
+                    <span class="text-success">Yes</span>
+                    ({{ owner_info["verified_at"].strftime("%d %b %Y") if owner_info["verified_at"] }})
+                    {% else %}
+                    <span class="text-warning">Pending</span>
+                    {% endif %}
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <h5 class="mb-2">Businesses ({{ businesses | length }})</h5>
+    {% if businesses %}
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr><th>#</th><th>Name</th><th>Category</th><th>City</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for b in businesses %}
+        <tr>
+            <td class="text-muted">{{ loop.index }}</td>
+            <td class="fw-semibold">{{ b["name"] }}</td>
+            <td>{{ b["category"] }}</td>
+            <td>{{ b["city"] }}</td>
+            <td>
+                {% if b["is_active"] %}
+                <span class="badge bg-success-subtle text-success border border-success">Active</span>
+                {% else %}
+                <span class="badge bg-secondary-subtle text-secondary border border-secondary">Inactive</span>
+                {% endif %}
+            </td>
+            <td>
+                <a href="{{ url_for('businesses.detail', business_id=b['business_id']) }}"
+                   class="btn btn-sm btn-outline-secondary">View</a>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted">No businesses registered.</p>
+    {% endif %}
+    {% else %}
+    <div class="alert alert-warning">No owner profile found for this user.</div>
+    {% endif %}
+
+    {# ── EMPLOYEE ──────────────────────────────────────────────── #}
+    {% elif u["role"] == "employee" %}
+    <h4 class="mb-3">Employee Details</h4>
+    {% if employee_info %}
+    <div class="card mb-4">
+        <div class="card-body">
+            <ul class="list-unstyled mb-0">
+                <li><strong>Job title:</strong> {{ employee_info["job_title"] }}</li>
+                <li><strong>Hire date:</strong> {{ employee_info["hire_date"].strftime("%d %b %Y") }}</li>
+                <li><strong>Status:</strong>
+                    {% if employee_info["is_active"] %}
+                    <span class="text-success">Active</span>
+                    {% else %}
+                    <span class="text-secondary">Inactive</span>
+                    {% endif %}
+                </li>
+                <li><strong>Business:</strong>
+                    <a href="{{ url_for('businesses.detail', business_id=employee_info['business_id']) }}">
+                        {{ employee_info["business_name"] }} ({{ employee_info["city"] }})
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <h5 class="mb-2">Assigned Services ({{ employee_services | length }})</h5>
+    {% if employee_services %}
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr><th>#</th><th>Service</th><th>Duration</th><th>Price</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for s in employee_services %}
+        <tr>
+            <td class="text-muted">{{ loop.index }}</td>
+            <td>{{ s["name"] }}</td>
+            <td>{{ s["duration_min"] }} min</td>
+            <td>{{ s["price"] }}</td>
+            <td>
+                {% if s["is_active"] %}
+                <span class="badge bg-success-subtle text-success border border-success">Active</span>
+                {% else %}
+                <span class="badge bg-secondary-subtle text-secondary border border-secondary">Inactive</span>
+                {% endif %}
+            </td>
+            <td>
+                <a href="{{ url_for('services.detail', service_id=s['service_id']) }}"
+                   class="btn btn-sm btn-outline-secondary">View</a>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted">No services assigned.</p>
+    {% endif %}
+    {% else %}
+    <div class="alert alert-warning">No employee profile found for this user.</div>
+    {% endif %}
+
+    {# ── CUSTOMER / ADMIN ──────────────────────────────────────── #}
+    {% else %}
+    <div class="alert alert-secondary">No additional profile data for this role.</div>
+    {% endif %}
+
+</div>
+{% endblock %}
