@@ -451,6 +451,50 @@ def seed_time_off(cur, staff):
 
 
 # ---------------------------------------------------------------- 11-12. appointments, reviews (Yunus)
+REVIEW_COMMENTS_HIGH = [
+    'Çok memnun kaldım, tam saatinde başladı ve çok ilgiliydiler.',
+    'Hizmet kalitesi harikaydı, kesinlikle tekrar geleceğim.',
+    'Temiz ortam, güler yüzlü ekip. Tavsiye ederim.',
+    'Beklediğimden bile iyi oldu, ellerinize sağlık.',
+    'Randevu saatine tam uyuldu, sonuçtan çok memnunum.',
+    'Profesyonel yaklaşım ve kaliteli hizmet, teşekkürler.',
+]
+REVIEW_COMMENTS_MID = [
+    'Genel olarak iyiydi ama biraz bekleme oldu.',
+    'Fiyatına göre makul bir hizmet aldım.',
+    'Ortalama bir deneyimdi, fena değildi.',
+]
+REVIEW_COMMENTS_LOW = [
+    'Randevu saatinden geç alındım, pek memnun kalmadım.',
+    'Beklentimi karşılamadı, daha özenli olunabilirdi.',
+]
+OWNER_REPLIES = [
+    'Güzel yorumunuz için çok teşekkür ederiz, her zaman bekleriz!',
+    'Değerli geri bildiriminiz için teşekkürler, sizleri tekrar ağırlamaktan mutluluk duyarız.',
+    'Yorumunuz için teşekkür ederiz. Hizmet kalitemizi sürekli geliştirmeye devam ediyoruz.',
+    'Geri bildiriminiz bizim için çok kıymetli, bir sonraki randevunuzda görüşmek üzere.',
+]
+
+
+def _to_time(val):
+    """Normalize time, timedelta (from mysql-connector TIME) or 'HH:MM' string to datetime.time."""
+    if isinstance(val, time):
+        return val
+    if isinstance(val, timedelta):
+        total_sec = int(val.total_seconds())
+        return time(total_sec // 3600, (total_sec % 3600) // 60, total_sec % 60)
+    return time.fromisoformat(str(val))
+
+
+def _to_date(val):
+    """Normalize date, datetime or 'YYYY-MM-DD' string to datetime.date."""
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    return date.fromisoformat(str(val))
+
+
 def seed_appointments(cur, customer_ids, skills, services, shifts, time_off):
     """Walk through each employee's shifts day by day (HISTORY_DAYS back, FUTURE_DAYS forward).
 
@@ -458,18 +502,206 @@ def seed_appointments(cur, customer_ids, skills, services, shifts, time_off):
     skip time-off dates, never overlap the previous appointment of the same employee.
     Past: mostly 'completed', some 'cancelled' / 'no_show'. Future: 'confirmed'.
     booked_price copied from the service (sometimes an older, lower price).
-    Returns the list of completed appointment ids with their date for the review step.
+    Returns the list of completed (appointment_id, appointment_date) tuples for the review step.
     """
-    completed = []
+    svc_by_id = {}
+    for bid, svc_list in services.items():
+        for s in svc_list:
+            svc_by_id[s['id']] = {
+                'id': s['id'],
+                'business_id': bid,
+                'duration': s['duration'],
+                'price': s['price'],
+                'active': s['active'],
+            }
+
+    cur.execute('SELECT employee_id, business_id, is_active FROM employees')
+    emp_meta = {eid: (bid, bool(active)) for eid, bid, active in cur.fetchall()}
+
+    # Use employee_schedules from seed_schedules when available; fall back to business_hours if not seeded yet.
+    effective_shifts = {}
+    if shifts:
+        for eid, day_map in shifts.items():
+            effective_shifts[eid] = {
+                day: [(_to_time(s), _to_time(e)) for s, e in windows]
+                for day, windows in day_map.items()
+            }
+    else:
+        cur.execute(
+            'SELECT business_id, day_of_week, open_time, close_time '
+            'FROM business_hours WHERE is_closed = FALSE'
+        )
+        biz_hours = {}
+        for bid, dow, open_t, close_t in cur.fetchall():
+            biz_hours.setdefault(bid, {})[dow] = (_to_time(open_t), _to_time(close_t))
+
+        for eid, (bid, _) in emp_meta.items():
+            open_days = sorted(biz_hours.get(bid, {}).keys())
+            work_days = random.sample(open_days, min(5, len(open_days))) if open_days else []
+            effective_shifts[eid] = {d: [biz_hours[bid][d]] for d in work_days}
+
+    off_ranges = {
+        eid: [(_to_date(s), _to_date(e)) for s, e in periods]
+        for eid, periods in (time_off or {}).items()
+    }
+
+    active_customers = (
+        customer_ids[:-N_DELETED_CUSTOMERS]
+        if len(customer_ids) > N_DELETED_CUSTOMERS
+        else list(customer_ids)
+    )
+
+    # Small pool of repeat customers per business so Q-08 (frequent cancellations/no-shows) has realistic hits.
+    biz_repeat_pool = {
+        bid: random.sample(active_customers, min(4, len(active_customers)))
+        for bid in services
+    }
+
+    today = date.today()
+    now = datetime.now()
+    sql = (
+        'INSERT INTO appointments '
+        '(customer_id, employee_id, service_id, appointment_date, start_time, end_time, '
+        'booked_price, status, created_at, updated_at) '
+        'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)'
+    )
+    rows = []
+
+    for eid, (bid, emp_active) in emp_meta.items():
+        emp_skills = skills.get(eid, [])
+        if not emp_skills:
+            continue
+        emp_shifts = effective_shifts.get(eid, {})
+        if not emp_shifts:
+            continue
+        emp_off = off_ranges.get(eid, [])
+        active_skills = [sid for sid in emp_skills if sid in svc_by_id and svc_by_id[sid]['active']]
+
+        for offset in range(-HISTORY_DAYS, FUTURE_DAYS + 1):
+            if offset == 0:
+                continue
+            appt_date = today + timedelta(days=offset)
+            is_future = offset > 0
+
+            if is_future and (not emp_active or not active_skills):
+                continue
+            if any(s <= appt_date <= e for s, e in emp_off):
+                continue
+
+            windows = emp_shifts.get(appt_date.weekday())
+            if not windows:
+                continue
+
+            # Target ~4,000 appointments total across 100 employees over 194 days.
+            day_prob = 0.35 if is_future else 0.22
+            if random.random() > day_prob:
+                continue
+
+            usable_skills = active_skills if is_future else emp_skills
+            sorted_windows = sorted(windows, key=lambda w: w[0])
+
+            for win_start, win_end in sorted_windows:
+                cursor_dt = datetime.combine(appt_date, win_start)
+                win_end_dt = datetime.combine(appt_date, win_end)
+                n_bookings = random.choices([1, 2], weights=[70, 30])[0]
+
+                for _ in range(n_bookings):
+                    cursor_dt += timedelta(minutes=random.randint(0, 12) * SLOT_MIN)
+                    sid = random.choice(usable_skills)
+                    svc = svc_by_id[sid]
+                    slot_end_dt = cursor_dt + timedelta(minutes=svc['duration'])
+
+                    if slot_end_dt > win_end_dt or slot_end_dt.date() != appt_date:
+                        break
+                    if slot_end_dt.time() <= cursor_dt.time():
+                        break
+
+                    if is_future:
+                        status = 'confirmed'
+                        cid = random.choice(active_customers)
+                    else:
+                        status = random.choices(
+                            ['completed', 'cancelled', 'no_show'],
+                            weights=[75, 15, 10],
+                        )[0]
+                        if status in ('cancelled', 'no_show') and offset >= -90 and random.random() < 0.40:
+                            cid = random.choice(biz_repeat_pool[bid])
+                        else:
+                            cid = random.choice(customer_ids)
+
+                    base_price = svc['price']
+                    if not is_future and offset < -60 and random.random() < 0.20:
+                        booked_price = max(10.0, round(base_price * random.uniform(0.80, 0.95), -1))
+                    else:
+                        booked_price = base_price
+
+                    ideal_created = cursor_dt - timedelta(days=random.randint(1, 14))
+                    latest_created = now - timedelta(minutes=random.randint(30, 600))
+                    created_at = min(ideal_created, latest_created)
+
+                    rows.append((
+                        cid, eid, sid, appt_date,
+                        cursor_dt.time(), slot_end_dt.time(),
+                        booked_price, status, created_at, created_at,
+                    ))
+
+                    # Advance past slot_end_dt so the next booking never overlaps.
+                    cursor_dt = slot_end_dt + timedelta(minutes=random.randint(1, 4) * SLOT_MIN)
+
+    insert_many(cur, sql, rows)
+
+    cur.execute("SELECT appointment_id, appointment_date FROM appointments WHERE status = 'completed'")
+    completed = cur.fetchall()
     return completed
 
 
 def seed_reviews(cur, completed):
     """At most one review per completed appointment (about 1,500 in total).
 
-    TODO: ratings weighted to 4-5 (random.choices with weights), some without comment,
-    about 40% with owner_reply and replied_at later than created_at.
+    Ratings weighted to 4-5, some without comment, about 40% with owner_reply
+    and replied_at later than created_at.
     """
+    if not completed:
+        return
+
+    chosen = random.sample(completed, min(1500, len(completed)))
+    now = datetime.now()
+    sql = (
+        'INSERT INTO reviews '
+        '(appointment_id, rating, comment, owner_reply, replied_at, created_at, updated_at) '
+        'VALUES (%s, %s, %s, %s, %s, %s, %s)'
+    )
+    rows = []
+
+    for aid, appt_date in chosen:
+        rating = random.choices([1, 2, 3, 4, 5], weights=[4, 6, 12, 33, 45])[0]
+
+        if random.random() < 0.20:
+            comment = None
+        elif rating >= 4:
+            comment = random.choice(REVIEW_COMMENTS_HIGH)
+        elif rating == 3:
+            comment = random.choice(REVIEW_COMMENTS_MID)
+        else:
+            comment = random.choice(REVIEW_COMMENTS_LOW)
+
+        appt_dt = datetime.combine(_to_date(appt_date), time(18, 0))
+        created_at = appt_dt + timedelta(hours=random.randint(2, 168))
+        if created_at > now - timedelta(hours=2):
+            created_at = now - timedelta(hours=random.randint(2, 48))
+
+        if random.random() < 0.40:
+            owner_reply = random.choice(OWNER_REPLIES)
+            replied_at = min(now, created_at + timedelta(hours=random.randint(1, 96)))
+            updated_at = replied_at
+        else:
+            owner_reply = None
+            replied_at = None
+            updated_at = created_at
+
+        rows.append((aid, rating, comment, owner_reply, replied_at, created_at, updated_at))
+
+    insert_many(cur, sql, rows)
 
 
 # ---------------------------------------------------------------- 13-14. queues, queue_entries (Kerem)
