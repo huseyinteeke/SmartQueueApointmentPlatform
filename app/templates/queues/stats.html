@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block title %}Queue Statistics - {{ b['name'] }} - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <a href="{{ url_for('queues.public_display', business_id=b['business_id']) }}" class="btn btn-sm btn-outline-secondary mb-2">&larr; Back to Queue Display</a>
+        <h1 class="h3 mb-0">Queue Statistics &mdash; {{ b['name'] }} (FR-35 / Q-10)</h1>
+        <small class="text-muted">Owner: {{ b['owner_name'] }} &middot; {{ b['city'] }}</small>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('queues.manage_queues', business_id=b['business_id']) }}">Manage Queues</a>
+</div>
+
+<form method="get" class="row g-2 align-items-end mb-4">
+    <div class="col-auto">
+        <label for="start_date" class="form-label mb-1 small">Start Date</label>
+        <input type="date" class="form-control form-control-sm" id="start_date" name="start_date" value="{{ start_date }}">
+    </div>
+    <div class="col-auto">
+        <label for="end_date" class="form-label mb-1 small">End Date</label>
+        <input type="date" class="form-control form-control-sm" id="end_date" name="end_date" value="{{ end_date }}">
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+        <a href="{{ url_for('queues.statistics', business_id=b['business_id']) }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+    </div>
+</form>
+
+<div class="row row-cols-2 row-cols-md-4 g-3 mb-4">
+    <div class="col">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Avg Waiting Time</div>
+                <div class="fs-3 fw-bold text-primary">
+                    {% if summary['avg_wait_min'] is not none %}{{ summary['avg_wait_min'] }} min{% else %}&mdash;{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Served Customers</div>
+                <div class="fs-3 fw-bold text-success">{{ summary['served_count'] }}</div>
+                <div class="small text-muted">of {{ summary['total_entries'] }} entries</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Actual Avg Service</div>
+                <div class="fs-3 fw-bold">
+                    {% if summary['avg_service_actual_min'] is not none %}{{ summary['avg_service_actual_min'] }} min{% else %}&mdash;{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">No-Show / Left</div>
+                <div class="fs-3 fw-bold text-secondary">{{ summary['no_show_count'] }} / {{ summary['left_count'] }}</div>
+                <div class="small text-muted">{{ summary['total_queues'] }} queues</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<h2 class="h5 mb-3">Busiest Hours (Grouped by Arrival Hour)</h2>
+{% if busiest_hours %}
+<div class="table-responsive mb-5">
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>Hour</th>
+                <th>Arrivals</th>
+                <th style="width: 40%;">Volume</th>
+                <th>Served</th>
+                <th>Avg Wait (min)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for h in busiest_hours %}
+            <tr>
+                <td><strong>{{ '%02d:00 - %02d:59'|format(h['arrival_hour'], h['arrival_hour']) }}</strong></td>
+                <td>{{ h['total_arrivals'] }}</td>
+                <td>
+                    <div class="progress" style="height: 16px;">
+                        <div class="progress-bar" role="progressbar"
+                             style="width: {{ ((h['total_arrivals'] / max_arrivals) * 100)|round|int }}%;">
+                        </div>
+                    </div>
+                </td>
+                <td>{{ h['served_count'] }}</td>
+                <td>{% if h['avg_wait_min'] is not none %}{{ h['avg_wait_min'] }}{% else %}&mdash;{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted mb-4">No queue entry data available for the selected range.</p>
+{% endif %}
+
+<h2 class="h5 mb-3">Recent Daily Queues</h2>
+{% if daily_rows %}
+<div class="table-responsive">
+    <table class="table table-sm table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Service</th>
+                <th>Status</th>
+                <th>Entries</th>
+                <th>Served</th>
+                <th>Avg Wait (min)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in daily_rows %}
+            <tr>
+                <td>{{ d['queue_date'] }}</td>
+                <td>{{ d['service_name'] }}</td>
+                <td><span class="badge bg-{{ 'success' if d['status'] == 'open' else 'secondary' }}">{{ d['status'] }}</span></td>
+                <td>{{ d['total_entries'] }}</td>
+                <td>{{ d['served_count'] }}</td>
+                <td>{% if d['avg_wait_min'] is not none %}{{ d['avg_wait_min'] }}{% else %}&mdash;{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

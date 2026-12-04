@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Ticket #{{ entry['ticket_no'] }} - {{ entry['business_name'] }} - Smart Queue{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('queues.public_display', business_id=entry['business_id']) }}" class="btn btn-sm btn-outline-secondary mb-3">
+    &larr; Back to {{ entry['business_name'] }} Queue Display
+</a>
+
+<div class="card shadow-sm mx-auto" style="max-width: 640px;">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><strong>{{ entry['business_name'] }}</strong> &middot; {{ entry['service_name'] }}</span>
+        <span class="badge bg-{% if entry['status'] == 'waiting' %}warning text-dark{% elif entry['status'] == 'called' %}primary{% elif entry['status'] == 'served' %}success{% elif entry['status'] == 'no_show' %}danger{% else %}secondary{% endif %} text-uppercase">
+            {{ entry['status'] }}
+        </span>
+    </div>
+    <div class="card-body text-center py-4">
+        <div class="text-muted small">Your Ticket Number</div>
+        <div class="display-2 fw-bold text-primary mb-2">#{{ entry['ticket_no'] }}</div>
+        <p class="text-muted mb-4">Customer: {{ entry['customer_name'] }} &middot; Queue #{{ entry['queue_id'] }} ({{ entry['queue_date'] }})</p>
+
+        {% if entry['status'] == 'waiting' %}
+        <div class="row g-3 mb-4">
+            <div class="col-4">
+                <div class="p-3 bg-light rounded">
+                    <div class="text-muted small">Position</div>
+                    <div class="fs-3 fw-bold">{{ entry['queue_position'] }}</div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="p-3 bg-light rounded">
+                    <div class="text-muted small">People Ahead</div>
+                    <div class="fs-3 fw-bold">{{ entry['people_ahead'] }}</div>
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="p-3 bg-light rounded">
+                    <div class="text-muted small">Est. Wait</div>
+                    <div class="fs-3 fw-bold">{{ entry['estimated_wait_min'] }} min</div>
+                </div>
+            </div>
+        </div>
+        <p class="small text-muted mb-3">
+            Currently serving:
+            <strong>{% if entry['serving_ticket'] %}#{{ entry['serving_ticket'] }}{% else %}None yet{% endif %}</strong>
+            &middot; Avg service time: {{ entry['avg_service_min'] }} min
+        </p>
+
+        <form method="post" action="{{ url_for('queues.leave_queue', entry_id=entry['entry_id']) }}"
+              onsubmit="return confirm('Are you sure you want to leave this queue?');">
+            <button type="submit" class="btn btn-outline-danger">Leave Queue (FR-32)</button>
+        </form>
+        {% elif entry['status'] == 'called' %}
+        <div class="alert alert-primary">
+            <strong>It is your turn!</strong> Please proceed to the service desk.
+            {% if entry['served_by_name'] %}<br>Called by: {{ entry['served_by_name'] }}{% endif %}
+        </div>
+        {% elif entry['status'] == 'served' %}
+        <div class="alert alert-success">
+            This ticket has been served.
+            {% if entry['served_by_name'] %}<br>Served by: {{ entry['served_by_name'] }}{% endif %}
+        </div>
+        {% elif entry['status'] == 'left' %}
+        <div class="alert alert-secondary">You left this queue before being called.</div>
+        {% elif entry['status'] == 'no_show' %}
+        <div class="alert alert-danger">This ticket was marked as no-show.</div>
+        {% endif %}
+
+        <hr class="my-4">
+        <dl class="row text-start small mb-0">
+            <dt class="col-sm-4">Joined at</dt>
+            <dd class="col-sm-8">{{ entry['joined_at'] }}</dd>
+            {% if entry['called_at'] %}
+            <dt class="col-sm-4">Called at</dt>
+            <dd class="col-sm-8">{{ entry['called_at'] }}</dd>
+            {% endif %}
+            {% if entry['served_at'] %}
+            <dt class="col-sm-4">Served at</dt>
+            <dd class="col-sm-8">{{ entry['served_at'] }}</dd>
+            {% endif %}
+        </dl>
+    </div>
+    {% if entry['status'] in ('waiting', 'called') %}
+    <div class="card-footer text-muted small text-center">
+        This page refreshes automatically every 10 seconds (NFR-14).
+    </div>
+    {% endif %}
+</div>
+
+{% if entry['status'] in ('waiting', 'called') %}
+<script>
+setTimeout(function () { window.location.reload(); }, 10000);
+</script>
+{% endif %}
+{% endblock %}
