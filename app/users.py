@@ -1,7 +1,7 @@
-"""User list and profile pages, owner / employee distinction."""
-from flask import Blueprint, abort, render_template, request
+"""User list, profiles and profile management (FR-03)."""
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from app.db import query
+from app.db import execute, query
 
 bp = Blueprint("users", __name__, url_prefix="/users")
 
@@ -75,3 +75,51 @@ def detail(user_id):
                            u=user, owner_info=owner_info, businesses=businesses,
                            employee_info=employee_info, employee_services=employee_services,
                            role_labels=ROLE_LABELS)
+
+
+# ── FR-03: Profile edit + soft delete ─────────────────────────────────────────
+
+@bp.route("/<int:user_id>/edit", methods=["GET", "POST"])
+def edit(user_id):
+    user = query(
+        "SELECT user_id, full_name, email, phone, role, is_active "
+        "FROM users WHERE user_id = %s",
+        (user_id,), one=True)
+    if user is None:
+        abort(404)
+
+    if request.method == "POST":
+        full_name = request.form.get("full_name", "").strip()
+        phone     = request.form.get("phone", "").strip() or None
+
+        if not full_name:
+            flash("Full name is required.", "danger")
+            return render_template("users/edit.html", u=user)
+
+        execute(
+            "UPDATE users SET full_name = %s, phone = %s WHERE user_id = %s",
+            (full_name, phone, user_id))
+        flash("Profile updated.", "success")
+        return redirect(url_for("users.detail", user_id=user_id))
+
+    return render_template("users/edit.html", u=user)
+
+
+@bp.route("/<int:user_id>/delete", methods=["POST"])
+def delete(user_id):
+    """Soft delete: anonymise the row but keep it for appointment/queue history (FR-03)."""
+    user = query("SELECT user_id FROM users WHERE user_id = %s", (user_id,), one=True)
+    if user is None:
+        abort(404)
+
+    execute(
+        "UPDATE users "
+        "SET full_name = 'Deleted user', "
+        "    email     = CONCAT('deleted_', user_id, '@example.invalid'), "
+        "    phone     = NULL, "
+        "    is_active = FALSE "
+        "WHERE user_id = %s",
+        (user_id,))
+
+    flash("Account deleted.", "info")
+    return redirect(url_for("users.list_users"))

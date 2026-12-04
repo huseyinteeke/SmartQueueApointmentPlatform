@@ -1,4 +1,4 @@
--- Q-06: Employees rated above their business average (FR-19, FR-21)
+-- Q-06: Employees rated above their business average (FR-19, FR-21) Daniel
 USE smartqueue;
 
 SET @owner_user_id = (

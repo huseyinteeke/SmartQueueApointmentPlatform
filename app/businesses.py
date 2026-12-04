@@ -1,7 +1,7 @@
-"""Business search, business page and top-rated query (FR-05, FR-06), raw SQL only."""
-from flask import Blueprint, abort, render_template, request
+"""Business search, business page, CRUD and top-rated query (FR-04 to FR-07), raw SQL only."""
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from app.db import query
+from app.db import execute, get_db, query
 
 bp = Blueprint("businesses", __name__, url_prefix="/businesses")
 
@@ -78,6 +78,155 @@ def detail(business_id):
         h["text"] = "Closed" if h["is_closed"] else f"{hhmm(h['open_time'])} to {hhmm(h['close_time'])}"
     return render_template("businesses/detail.html", b=business, hours=hours,
                            categories=CATEGORY_LABELS, day_names=DAY_NAMES)
+
+
+# ── FR-04: Create business ────────────────────────────────────────────────────
+
+@bp.route("/create", methods=["GET", "POST"])
+def create():
+    if request.method == "POST":
+        name        = request.form.get("name", "").strip()
+        category    = request.form.get("category", "").strip()
+        city        = request.form.get("city", "").strip()
+        address     = request.form.get("address", "").strip()
+        phone       = request.form.get("phone", "").strip() or None
+        description = request.form.get("description", "").strip() or None
+        owner_id_raw = request.form.get("owner_id", "").strip()
+
+        errors = []
+        if not name:    errors.append("Business name is required.")
+        if category not in CATEGORY_LABELS: errors.append("Invalid category.")
+        if not city:    errors.append("City is required.")
+        if not address: errors.append("Address is required.")
+        if not owner_id_raw.isdigit(): errors.append("Owner is required.")
+
+        if errors:
+            for e in errors:
+                flash(e, "danger")
+            owners = query(
+                "SELECT o.owner_id, u.full_name FROM business_owners o "
+                "JOIN users u ON u.user_id = o.user_id WHERE u.is_active = TRUE ORDER BY u.full_name")
+            return render_template("businesses/create.html", form=request.form,
+                                   categories=CATEGORY_LABELS, owners=owners)
+
+        owner_id = int(owner_id_raw)
+        db = get_db()
+        cur = db.cursor()
+        try:
+            cur.execute(
+                "INSERT INTO businesses (owner_id, name, category, city, address, phone, description) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (owner_id, name, category, city, address, phone, description))
+            business_id = cur.lastrowid
+            # Insert 7 default business_hours rows (Mon-Sat open 09-18, Sun closed)
+            for day in range(7):
+                if day == 6:
+                    cur.execute(
+                        "INSERT INTO business_hours (business_id, day_of_week, is_closed) VALUES (%s, %s, TRUE)",
+                        (business_id, day))
+                else:
+                    cur.execute(
+                        "INSERT INTO business_hours (business_id, day_of_week, open_time, close_time, is_closed) "
+                        "VALUES (%s, %s, '09:00:00', '18:00:00', FALSE)",
+                        (business_id, day))
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            cur.close()
+
+        flash(f"Business '{name}' created.", "success")
+        return redirect(url_for("businesses.detail", business_id=business_id))
+
+    owners = query(
+        "SELECT o.owner_id, u.full_name FROM business_owners o "
+        "JOIN users u ON u.user_id = o.user_id WHERE u.is_active = TRUE ORDER BY u.full_name")
+    return render_template("businesses/create.html", form={},
+                           categories=CATEGORY_LABELS, owners=owners)
+
+
+# ── FR-04 / FR-05: Edit business details and hours ────────────────────────────
+
+@bp.route("/<int:business_id>/edit", methods=["GET", "POST"])
+def edit(business_id):
+    business = query(
+        "SELECT business_id, name, category, city, address, phone, description "
+        "FROM businesses WHERE business_id = %s AND is_active = TRUE",
+        (business_id,), one=True)
+    if business is None:
+        abort(404)
+    hours = query(
+        "SELECT day_of_week, open_time, close_time, is_closed "
+        "FROM business_hours WHERE business_id = %s ORDER BY day_of_week",
+        (business_id,))
+
+    if request.method == "POST":
+        action = request.form.get("action", "details")
+
+        if action == "details":
+            name        = request.form.get("name", "").strip()
+            category    = request.form.get("category", "").strip()
+            city        = request.form.get("city", "").strip()
+            address     = request.form.get("address", "").strip()
+            phone       = request.form.get("phone", "").strip() or None
+            description = request.form.get("description", "").strip() or None
+
+            if not name or not city or not address or category not in CATEGORY_LABELS:
+                flash("Name, category, city and address are required.", "danger")
+            else:
+                execute(
+                    "UPDATE businesses SET name=%s, category=%s, city=%s, address=%s, phone=%s, description=%s "
+                    "WHERE business_id = %s",
+                    (name, category, city, address, phone, description, business_id))
+                flash("Business details updated.", "success")
+                return redirect(url_for("businesses.detail", business_id=business_id))
+
+        elif action == "hours":
+            day_raw      = request.form.get("day_of_week", "").strip()
+            is_closed    = request.form.get("is_closed") == "1"
+            open_time    = request.form.get("open_time", "").strip() or None
+            close_time   = request.form.get("close_time", "").strip() or None
+
+            if not day_raw.isdigit() or not (0 <= int(day_raw) <= 6):
+                flash("Invalid day.", "danger")
+            elif not is_closed and (not open_time or not close_time):
+                flash("Open time and close time are required when the business is open.", "danger")
+            else:
+                execute(
+                    "UPDATE business_hours SET open_time=%s, close_time=%s, is_closed=%s "
+                    "WHERE business_id=%s AND day_of_week=%s",
+                    (None if is_closed else open_time,
+                     None if is_closed else close_time,
+                     is_closed, business_id, int(day_raw)))
+                flash("Opening hours updated.", "success")
+                return redirect(url_for("businesses.edit", business_id=business_id))
+
+    hhmm = lambda td: f"{td.seconds // 3600:02d}:{td.seconds % 3600 // 60:02d}" if td else ""
+    return render_template("businesses/edit.html", b=business, hours=hours,
+                           categories=CATEGORY_LABELS, day_names=DAY_NAMES, hhmm=hhmm)
+
+
+# ── FR-04 / FR-07: Delete or deactivate business ─────────────────────────────
+
+@bp.route("/<int:business_id>/delete", methods=["POST"])
+def delete(business_id):
+    has_history = query(
+        "SELECT EXISTS ( "
+        "  SELECT 1 FROM appointments a JOIN services s ON s.service_id = a.service_id "
+        "  WHERE s.business_id = %s "
+        ") OR EXISTS ( "
+        "  SELECT 1 FROM queues q WHERE q.business_id = %s "
+        ") AS has_history",
+        (business_id, business_id), one=True)["has_history"]
+
+    if has_history:
+        execute("UPDATE businesses SET is_active = FALSE WHERE business_id = %s", (business_id,))
+        flash("Business has appointment/queue history — it was deactivated instead of deleted.", "warning")
+    else:
+        execute("DELETE FROM businesses WHERE business_id = %s", (business_id,))
+        flash("Business deleted.", "success")
+    return redirect(url_for("businesses.search"))
 
 
 @bp.route("/top-rated")

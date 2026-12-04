@@ -1,4 +1,4 @@
--- Q-02: Platform statistics for the admin (FR-07), Hüseyin Teke
+-- Q-02: Platform statistics for the admin Hüseyin Teke
 
 -- @ variables must use the same collation as the tables
 SET NAMES utf8mb4 COLLATE utf8mb4_turkish_ci;
