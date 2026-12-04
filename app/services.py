@@ -48,11 +48,26 @@ def detail(service_id):
     )
 
     employees = query(
-        "SELECT e.employee_id, u.full_name, e.job_title, e.hire_date, e.is_active "
-        "FROM employees e "
-        "JOIN employee_services es ON es.employee_id = e.employee_id "
-        "JOIN users u ON u.user_id = e.user_id "
-        "WHERE es.service_id = %s AND e.is_active = TRUE "
-        "ORDER BY u.full_name;", (service_id,)
+        """
+        SELECT
+            e.employee_id,
+            u.full_name,
+            e.job_title,
+            e.hire_date,
+            e.is_active,
+            ROUND(AVG(r.rating), 2) AS average_rating
+        FROM employees AS e
+        JOIN employee_services AS es ON es.employee_id = e.employee_id
+        JOIN users AS u ON u.user_id = e.user_id
+        LEFT JOIN appointments AS a
+            ON a.employee_id = e.employee_id
+           AND a.status = 'completed'
+        LEFT JOIN reviews AS r ON r.appointment_id = a.appointment_id
+        WHERE es.service_id = %s
+          AND e.is_active = TRUE
+        GROUP BY e.employee_id, u.full_name, e.job_title, e.hire_date, e.is_active
+        ORDER BY u.full_name, e.employee_id
+        """,
+        (service_id,),
     )
     return render_template("services/detail.html", s=service, employees=employees, c=category)
