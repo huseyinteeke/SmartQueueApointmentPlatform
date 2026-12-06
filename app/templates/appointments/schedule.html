@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Business Schedule - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Business Appointment Schedule (FR-24 &amp; FR-25)</h1>
+    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Customer View</a>
+</div>
+
+<form method="get" class="row g-2 align-items-end p-3 bg-light border rounded mb-4">
+    <div class="col-md-3">
+        <label class="form-label">Business</label>
+        <select name="business_id" class="form-select"
+                onchange="this.form.employee_id.value=''; this.form.service_id.value=''; this.form.submit()">
+            {% for b in businesses %}
+                <option value="{{ b.business_id }}" {% if selected_business and b.business_id == selected_business.business_id %}selected{% endif %}>
+                    {{ b.name }} ({{ b.city }})
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label">Employee</label>
+        <select name="employee_id" class="form-select">
+            <option value="">All</option>
+            {% for e in employees %}
+                <option value="{{ e.employee_id }}" {% if e.employee_id == selected_employee_id %}selected{% endif %}>{{ e.full_name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label">Service</label>
+        <select name="service_id" class="form-select">
+            <option value="">All</option>
+            {% for s in services %}
+                <option value="{{ s.service_id }}" {% if s.service_id == selected_service_id %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label">Status</label>
+        <select name="status" class="form-select">
+            <option value="">All</option>
+            {% for st in statuses %}
+                <option value="{{ st }}" {% if st == selected_status %}selected{% endif %}>{{ st }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label">Date</label>
+        <input type="date" name="date" class="form-control" value="{{ selected_date }}">
+    </div>
+    <div class="col-md-1">
+        <button type="submit" class="btn btn-dark w-100">Go</button>
+    </div>
+</form>
+
+{% if appointments %}
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead class="table-dark">
+            <tr>
+                <th>ID</th>
+                <th>Date &amp; Time</th>
+                <th>Customer</th>
+                <th>Employee</th>
+                <th>Service</th>
+                <th>Price</th>
+                <th>Status / Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for a in appointments %}
+            <tr>
+                <td>#{{ a.appointment_id }}</td>
+                <td>{{ a.appointment_date }}<br><small class="text-muted">{{ a.start_str }} – {{ a.end_str }}</small></td>
+                <td>{{ a.customer_name }}</td>
+                <td>{{ a.employee_name }}</td>
+                <td>{{ a.service_name }}</td>
+                <td>{{ a.booked_price }} TL</td>
+                <td>
+                    {% if a.status == 'confirmed' %}
+                    <form method="post" action="{{ url_for('appointments.update_status', appointment_id=a.appointment_id) }}" class="d-flex gap-1">
+                        <input type="hidden" name="business_id" value="{{ selected_business.business_id }}">
+                        <input type="hidden" name="owner_user_id" value="{{ selected_business.owner_user_id }}">
+                        <select name="status" class="form-select form-select-sm" style="width: 130px;">
+                            {% for st in final_statuses %}
+                                <option value="{{ st }}">{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
+                    </form>
+                    {% else %}
+                        {% set badge = {'completed': 'success', 'cancelled': 'secondary', 'no_show': 'danger'} %}
+                        <span class="badge bg-{{ badge.get(a.status, 'dark') }}">{{ a.status }}</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-info">No appointments match the selected filters.</div>
+{% endif %}
+{% endblock %}

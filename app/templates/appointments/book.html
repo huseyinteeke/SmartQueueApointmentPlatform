@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Book Appointment - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Book an Appointment (FR-22 &amp; Q-07)</h1>
+    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index', customer_id=customer_id) }}">Back to Appointments</a>
+</div>
+
+<form method="get" class="row g-3 p-3 bg-light border rounded mb-4">
+    <div class="col-md-4">
+        <label class="form-label">1. Customer</label>
+        <select name="customer_id" class="form-select" onchange="this.form.submit()">
+            {% for c in customers %}
+                <option value="{{ c.user_id }}" {% if c.user_id == customer_id %}selected{% endif %}>
+                    #{{ c.user_id }} - {{ c.full_name }}
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">2. Business</label>
+        <select name="business_id" class="form-select" onchange="this.form.submit()">
+            {% for b in businesses %}
+                <option value="{{ b.business_id }}" {% if b.business_id == business_id %}selected{% endif %}>
+                    {{ b.name }} ({{ b.city }})
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">3. Service</label>
+        <select name="service_id" class="form-select" onchange="this.form.submit()">
+            {% for s in services %}
+                <option value="{{ s.service_id }}" {% if s.service_id == service_id %}selected{% endif %}>
+                    {{ s.name }} ({{ s.duration_min }} min · {{ s.price }} TL)
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">4. Employee</label>
+        <select name="employee_id" class="form-select" onchange="this.form.submit()">
+            {% for e in employees %}
+                <option value="{{ e.employee_id }}" {% if e.employee_id == employee_id %}selected{% endif %}>
+                    {{ e.full_name }} ({{ e.job_title }})
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-4">
+        <label class="form-label">5. Date</label>
+        <input type="date" name="date" class="form-control" min="{{ min_date }}" value="{{ target_date }}">
+    </div>
+    <div class="col-md-4 d-flex align-items-end gap-2">
+        <button type="submit" class="btn btn-dark flex-grow-1">Check Available Slots (Q-07)</button>
+        {% if employee_id and service_id and target_date %}
+            <a class="btn btn-outline-info" target="_blank"
+               href="{{ url_for('appointments.api_slots', employee_id=employee_id, service_id=service_id, date=target_date) }}">JSON</a>
+        {% endif %}
+    </div>
+</form>
+
+{% if schedules %}
+<div class="mb-3">
+    <strong>Employee Weekly Shifts:</strong>
+    {% for sc in schedules %}
+        <span class="badge bg-secondary me-1">{{ sc.day_name }} {{ sc.start_str }}–{{ sc.end_str }}</span>
+    {% endfor %}
+</div>
+{% endif %}
+
+<h2 class="h5 mb-3">Available Time Slots for {{ target_date }}</h2>
+{% if slots %}
+<div class="d-flex flex-wrap gap-2">
+    {% for slot in slots %}
+    <form method="post" action="{{ url_for('appointments.book') }}">
+        <input type="hidden" name="customer_id" value="{{ customer_id }}">
+        <input type="hidden" name="business_id" value="{{ business_id }}">
+        <input type="hidden" name="service_id" value="{{ service_id }}">
+        <input type="hidden" name="employee_id" value="{{ employee_id }}">
+        <input type="hidden" name="appointment_date" value="{{ target_date }}">
+        <input type="hidden" name="start_time" value="{{ slot.start }}">
+        <button type="submit" class="btn btn-outline-primary">
+            {{ slot.start }} – {{ slot.end }}
+        </button>
+    </form>
+    {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-warning">
+    No available time slots found for this employee on {{ target_date }}. Try selecting one of the employee's scheduled weekdays or another date.
+</div>
+{% endif %}
+{% endblock %}

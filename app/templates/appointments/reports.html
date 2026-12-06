@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Appointment &amp; Review Reports - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Business Reports (Q-08 &amp; Q-11)</h1>
+    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Back to Appointments</a>
+</div>
+
+<form method="get" class="row g-2 align-items-end p-3 bg-light border rounded mb-4">
+    <div class="col-md-6">
+        <label class="form-label">Select Business</label>
+        <select name="business_id" class="form-select" onchange="this.form.submit()">
+            {% for b in businesses %}
+                <option value="{{ b.business_id }}" {% if selected_business and b.business_id == selected_business.business_id %}selected{% endif %}>
+                    {{ b.name }} ({{ b.city }})
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-dark w-100">Load Reports</button>
+    </div>
+</form>
+
+<div class="card mb-4">
+    <div class="card-header bg-dark text-white">
+        Q-08: Customers with Frequent Cancellations or No-Shows (Last 3 Months, ≥ 3)
+    </div>
+    <div class="card-body">
+        {% if frequent_cancellations %}
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>Customer ID</th>
+                        <th>Full Name</th>
+                        <th>Email</th>
+                        <th>Total</th>
+                        <th>Cancelled</th>
+                        <th>No-Show</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in frequent_cancellations %}
+                    <tr>
+                        <td>#{{ row.user_id }}</td>
+                        <td>{{ row.full_name }}</td>
+                        <td>{{ row.email }}</td>
+                        <td><strong>{{ row.total_missed_or_cancelled }}</strong></td>
+                        <td>{{ row.cancelled_count }}</td>
+                        <td>{{ row.no_show_count }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+            <p class="text-muted mb-0">No customers reached ≥ 3 cancellations/no-shows in the last 3 months for this business.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-dark text-white">
+        Q-11: Owner Reply Rate &amp; Average Reply Time per Service
+    </div>
+    <div class="card-body">
+        {% if reply_stats %}
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>Service</th>
+                        <th>Total Reviews</th>
+                        <th>Replied</th>
+                        <th>Reply Rate (%)</th>
+                        <th>Avg Reply Time (Hours)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in reply_stats %}
+                    <tr>
+                        <td>{{ row.service_name }}</td>
+                        <td>{{ row.total_reviews }}</td>
+                        <td>{{ row.replied_reviews }}</td>
+                        <td>{{ row.reply_rate_pct }}%</td>
+                        <td>{{ row.avg_reply_hours if row.avg_reply_hours is not none else 'N/A' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+            <p class="text-muted mb-0">No review statistics available for this business.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,1200 @@
+"""Appointments, reviews, and related reports (FR-22 to FR-28; Q-07, Q-08, Q-11)."""
+from datetime import date, datetime, time, timedelta
+
+import mysql.connector
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+
+from app.db import get_db, query
+
+bp = Blueprint("appointments", __name__, url_prefix="/appointments")
+
+DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+VALID_STATUSES = ("confirmed", "completed", "no_show", "cancelled")
+FINAL_STATUSES = ("completed", "no_show", "cancelled")
+
+
+def _fmt_time(val):
+    """Format MySQL TIME (timedelta/time/str) as HH:MM."""
+    if val is None:
+        return ""
+    if isinstance(val, timedelta):
+        total_min = int(val.total_seconds()) // 60
+        return f"{total_min // 60:02d}:{total_min % 60:02d}"
+    if isinstance(val, time):
+        return val.strftime("%H:%M")
+    return str(val)[:5]
+
+
+def _parse_time_str(val):
+    """Parse 'HH:MM' or 'HH:MM:SS' into datetime.time."""
+    parts = val.strip().split(":")
+    if len(parts) not in (2, 3):
+        raise ValueError("Invalid time format")
+    return time(int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) == 3 else 0)
+
+
+def _execute_rowcount(sql, params=None):
+    """Run an UPDATE/DELETE, commit, and return affected row count."""
+    db = get_db()
+    cur = db.cursor()
+    try:
+        cur.execute(sql, params)
+        db.commit()
+        return cur.rowcount
+    except mysql.connector.Error:
+        db.rollback()
+        raise
+    finally:
+        cur.close()
+
+
+def _get_available_slots(employee_id, service_id, target_date_str, exclude_appointment_id=None):
+    """Q-07: Generate 15-min available slots using WITH RECURSIVE CTE."""
+    sql = """
+        WITH RECURSIVE
+        shift_windows AS (
+            SELECT e.employee_id,
+                   s.duration_min,
+                   TIMESTAMP(%s, GREATEST(es.start_time, bh.open_time)) AS slot_start_dt,
+                   TIMESTAMP(%s, LEAST(es.end_time, bh.close_time))     AS win_end_dt
+            FROM employees e
+            JOIN users u               ON u.user_id = e.user_id
+            JOIN employee_services ev  ON ev.employee_id = e.employee_id
+            JOIN services s            ON s.service_id = ev.service_id
+                                      AND s.business_id = e.business_id
+            JOIN employee_schedules es ON es.employee_id = e.employee_id
+                                      AND es.day_of_week = WEEKDAY(%s)
+            JOIN business_hours bh     ON bh.business_id = e.business_id
+                                      AND bh.day_of_week = WEEKDAY(%s)
+            WHERE e.employee_id = %s
+              AND s.service_id  = %s
+              AND e.is_active   = TRUE
+              AND u.is_active   = TRUE
+              AND s.is_active   = TRUE
+              AND bh.is_closed  = FALSE
+              AND GREATEST(es.start_time, bh.open_time) < LEAST(es.end_time, bh.close_time)
+        ),
+        candidate_slots AS (
+            SELECT employee_id,
+                   duration_min,
+                   slot_start_dt,
+                   DATE_ADD(slot_start_dt, INTERVAL duration_min MINUTE) AS slot_end_dt,
+                   win_end_dt
+            FROM shift_windows
+            WHERE DATE_ADD(slot_start_dt, INTERVAL duration_min MINUTE) <= win_end_dt
+
+            UNION ALL
+
+            SELECT employee_id,
+                   duration_min,
+                   DATE_ADD(slot_start_dt, INTERVAL 15 MINUTE),
+                   DATE_ADD(DATE_ADD(slot_start_dt, INTERVAL 15 MINUTE), INTERVAL duration_min MINUTE),
+                   win_end_dt
+            FROM candidate_slots
+            WHERE DATE_ADD(DATE_ADD(slot_start_dt, INTERVAL 15 MINUTE), INTERVAL duration_min MINUTE) <= win_end_dt
+        )
+        SELECT TIME(cs.slot_start_dt) AS available_start,
+               TIME(cs.slot_end_dt)   AS available_end
+        FROM candidate_slots cs
+        WHERE cs.slot_start_dt > NOW()
+          AND NOT EXISTS (
+              SELECT 1
+              FROM employee_time_off eto
+              WHERE eto.employee_id = cs.employee_id
+                AND %s BETWEEN eto.start_date AND eto.end_date
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM appointments a
+              WHERE a.employee_id = cs.employee_id
+                AND a.appointment_date = %s
+                AND a.status = 'confirmed'
+                AND (%s IS NULL OR a.appointment_id <> %s)
+                AND a.start_time < TIME(cs.slot_end_dt)
+                AND a.end_time   > TIME(cs.slot_start_dt)
+          )
+        ORDER BY available_start
+    """
+    params = (
+        target_date_str,
+        target_date_str,
+        target_date_str,
+        target_date_str,
+        employee_id,
+        service_id,
+        target_date_str,
+        target_date_str,
+        exclude_appointment_id,
+        exclude_appointment_id,
+    )
+    rows = query(sql, params)
+    return [
+        {
+            "start": _fmt_time(r["available_start"]),
+            "end": _fmt_time(r["available_end"]),
+        }
+        for r in rows
+    ]
+
+
+def _next_scheduled_date(employee_id):
+    """Find the earliest upcoming date matching one of the employee's scheduled weekdays."""
+    rows = query(
+        "SELECT DISTINCT day_of_week FROM employee_schedules WHERE employee_id = %s ORDER BY day_of_week",
+        (employee_id,),
+    )
+    tomorrow = date.today() + timedelta(days=1)
+    if not rows:
+        return tomorrow.isoformat()
+    work_days = {r["day_of_week"] for r in rows}
+    for offset in range(7):
+        cand = tomorrow + timedelta(days=offset)
+        if cand.weekday() in work_days:
+            return cand.isoformat()
+    return tomorrow.isoformat()
+
+
+def _get_employee_schedules(employee_id):
+    rows = query(
+        """
+        SELECT day_of_week, start_time, end_time
+        FROM employee_schedules
+        WHERE employee_id = %s
+        ORDER BY day_of_week, start_time
+        """,
+        (employee_id,),
+    )
+    for r in rows:
+        r["day_name"] = DAY_NAMES[r["day_of_week"]]
+        r["start_str"] = _fmt_time(r["start_time"])
+        r["end_str"] = _fmt_time(r["end_time"])
+    return rows
+
+
+# ---------------------------------------------------------------- Customer Appointments (FR-23, FR-26)
+@bp.route("/")
+def index():
+    customers = query(
+        """
+        SELECT user_id, full_name, email
+        FROM users
+        WHERE role = 'customer' AND is_active = TRUE
+        ORDER BY user_id
+        LIMIT 50
+        """
+    )
+    customer_id = request.args.get("customer_id", type=int)
+    if not customer_id and customers:
+        customer_id = customers[0]["user_id"]
+
+    status_filter = request.args.get("status", "").strip()
+    business_filter = request.args.get("business_id", type=int)
+
+    businesses = query("SELECT business_id, name FROM businesses WHERE is_active = TRUE ORDER BY name")
+
+    appointments = []
+    if customer_id:
+        sql = """
+            SELECT a.appointment_id,
+                   a.customer_id,
+                   a.appointment_date,
+                   a.start_time,
+                   a.end_time,
+                   a.booked_price,
+                   a.status,
+                   b.business_id,
+                   b.name          AS business_name,
+                   s.name          AS service_name,
+                   u_emp.full_name AS employee_name,
+                   r.review_id,
+                   r.rating        AS review_rating
+            FROM appointments a
+            JOIN services s     ON s.service_id = a.service_id
+            JOIN businesses b   ON b.business_id = s.business_id
+            JOIN employees e    ON e.employee_id = a.employee_id
+            JOIN users u_emp    ON u_emp.user_id = e.user_id
+            LEFT JOIN reviews r ON r.appointment_id = a.appointment_id
+            WHERE a.customer_id = %s
+        """
+        params = [customer_id]
+        if status_filter in VALID_STATUSES:
+            sql += " AND a.status = %s"
+            params.append(status_filter)
+        if business_filter:
+            sql += " AND b.business_id = %s"
+            params.append(business_filter)
+        sql += " ORDER BY a.appointment_date DESC, a.start_time DESC LIMIT 50"
+
+        appointments = query(sql, tuple(params))
+        now_plus_2h = datetime.now() + timedelta(hours=2)
+        for a in appointments:
+            a["start_str"] = _fmt_time(a["start_time"])
+            a["end_str"] = _fmt_time(a["end_time"])
+            st_time = _parse_time_str(a["start_str"])
+            appt_dt = datetime.combine(a["appointment_date"], st_time)
+            a["can_modify"] = a["status"] == "confirmed" and appt_dt >= now_plus_2h
+
+    return render_template(
+        "appointments/index.html",
+        customers=customers,
+        businesses=businesses,
+        selected_customer_id=customer_id,
+        selected_status=status_filter,
+        selected_business_id=business_filter,
+        appointments=appointments,
+    )
+
+
+# ---------------------------------------------------------------- Q-07 JSON Endpoint (FR-22)
+@bp.route("/api/slots")
+def api_slots():
+    employee_id = request.args.get("employee_id", type=int)
+    service_id = request.args.get("service_id", type=int)
+    target_date = request.args.get("date", "").strip()
+    exclude_id = request.args.get("exclude_appointment_id", type=int)
+
+    if not (employee_id and service_id and target_date):
+        return jsonify({"error": "employee_id, service_id, and date (YYYY-MM-DD) are required."}), 400
+    try:
+        date.fromisoformat(target_date)
+    except ValueError:
+        return jsonify({"error": "Invalid date format. Use YYYY-MM-DD."}), 400
+
+    slots = _get_available_slots(employee_id, service_id, target_date, exclude_id)
+    return jsonify(
+        {
+            "employee_id": employee_id,
+            "service_id": service_id,
+            "date": target_date,
+            "available_count": len(slots),
+            "slots": slots,
+        }
+    )
+
+
+# ---------------------------------------------------------------- Book Appointment (FR-22, NFR-10, NFR-11)
+@bp.route("/book", methods=["GET", "POST"])
+def book():
+    if request.method == "POST":
+        customer_id = request.form.get("customer_id", type=int)
+        business_id = request.form.get("business_id", type=int)
+        service_id = request.form.get("service_id", type=int)
+        employee_id = request.form.get("employee_id", type=int)
+        appt_date_str = request.form.get("appointment_date", "").strip()
+        start_time_str = request.form.get("start_time", "").strip()
+
+        redirect_url = url_for(
+            "appointments.book",
+            customer_id=customer_id,
+            business_id=business_id,
+            service_id=service_id,
+            employee_id=employee_id,
+            date=appt_date_str,
+        )
+
+        if not all([customer_id, service_id, employee_id, appt_date_str, start_time_str]):
+            flash("Please select customer, service, employee, date, and a time slot.", "danger")
+            return redirect(redirect_url)
+
+        try:
+            appt_date = date.fromisoformat(appt_date_str)
+            start_t = _parse_time_str(start_time_str)
+        except ValueError:
+            flash("Invalid date or time format.", "danger")
+            return redirect(redirect_url)
+
+        start_dt = datetime.combine(appt_date, start_t)
+        if start_dt <= datetime.now():
+            flash("Appointment date and time must be in the future.", "danger")
+            return redirect(redirect_url)
+
+        db = get_db()
+        cur = db.cursor(dictionary=True, buffered=True)
+        try:
+            # 1) Lock employee row to prevent double-booking (NFR-10)
+            cur.execute(
+                """
+                SELECT e.employee_id, e.business_id
+                FROM employees e
+                JOIN users u ON u.user_id = e.user_id
+                WHERE e.employee_id = %s AND e.is_active = TRUE AND u.is_active = TRUE
+                FOR UPDATE
+                """,
+                (employee_id,),
+            )
+            emp = cur.fetchone()
+            if not emp:
+                db.rollback()
+                flash("Selected employee is not active.", "danger")
+                return redirect(redirect_url)
+
+            # 2) Verify active customer
+            cur.execute(
+                "SELECT user_id FROM users WHERE user_id = %s AND role = 'customer' AND is_active = TRUE",
+                (customer_id,),
+            )
+            if not cur.fetchone():
+                db.rollback()
+                flash("Selected customer account is not active.", "danger")
+                return redirect(redirect_url)
+
+            # 3) Verify active service and employee-service assignment
+            cur.execute(
+                """
+                SELECT s.service_id, s.duration_min, s.price
+                FROM services s
+                JOIN employee_services ev ON ev.service_id = s.service_id
+                WHERE s.service_id = %s
+                  AND ev.employee_id = %s
+                  AND s.business_id = %s
+                  AND s.is_active = TRUE
+                """,
+                (service_id, employee_id, emp["business_id"]),
+            )
+            svc = cur.fetchone()
+            if not svc:
+                db.rollback()
+                flash("This employee does not perform the selected active service.", "danger")
+                return redirect(redirect_url)
+
+            end_dt = start_dt + timedelta(minutes=svc["duration_min"])
+            if end_dt.date() != appt_date or end_dt.time() <= start_t:
+                db.rollback()
+                flash("Appointment must start and end on the same day.", "danger")
+                return redirect(redirect_url)
+            end_t = end_dt.time()
+
+            # 4) Verify business opening hours
+            cur.execute(
+                """
+                SELECT 1
+                FROM business_hours
+                WHERE business_id = %s
+                  AND day_of_week = WEEKDAY(%s)
+                  AND is_closed = FALSE
+                  AND open_time <= %s
+                  AND close_time >= %s
+                """,
+                (emp["business_id"], appt_date_str, start_t, end_t),
+            )
+            if not cur.fetchone():
+                db.rollback()
+                flash("Selected time falls outside business opening hours.", "danger")
+                return redirect(redirect_url)
+
+            # 5) Verify employee shift
+            cur.execute(
+                """
+                SELECT 1
+                FROM employee_schedules
+                WHERE employee_id = %s
+                  AND day_of_week = WEEKDAY(%s)
+                  AND start_time <= %s
+                  AND end_time >= %s
+                """,
+                (employee_id, appt_date_str, start_t, end_t),
+            )
+            if not cur.fetchone():
+                db.rollback()
+                flash("Selected time is outside the employee's weekly shift.", "danger")
+                return redirect(redirect_url)
+
+            # 6) Verify employee has no time off on that date
+            cur.execute(
+                """
+                SELECT 1
+                FROM employee_time_off
+                WHERE employee_id = %s AND %s BETWEEN start_date AND end_date
+                """,
+                (employee_id, appt_date_str),
+            )
+            if cur.fetchone():
+                db.rollback()
+                flash("Employee is on time off on the selected date.", "danger")
+                return redirect(redirect_url)
+
+            # 7) Verify no overlapping confirmed appointment
+            cur.execute(
+                """
+                SELECT COUNT(*) AS cnt
+                FROM appointments
+                WHERE employee_id = %s
+                  AND appointment_date = %s
+                  AND status = 'confirmed'
+                  AND start_time < %s
+                  AND end_time > %s
+                """,
+                (employee_id, appt_date_str, end_t, start_t),
+            )
+            if cur.fetchone()["cnt"] > 0:
+                db.rollback()
+                flash("That time slot was just booked. Please pick another slot.", "warning")
+                return redirect(redirect_url)
+
+            # 8) Insert with booked_price snapshot copied from services
+            cur.execute(
+                """
+                INSERT INTO appointments (
+                    customer_id, employee_id, service_id,
+                    appointment_date, start_time, end_time,
+                    booked_price, status
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'confirmed')
+                """,
+                (customer_id, employee_id, service_id, appt_date_str, start_t, end_t, svc["price"]),
+            )
+            new_id = cur.lastrowid
+            db.commit()
+            flash(f"Appointment #{new_id} booked successfully for {appt_date_str} at {_fmt_time(start_t)}.", "success")
+            return redirect(url_for("appointments.index", customer_id=customer_id))
+        except mysql.connector.Error as err:
+            db.rollback()
+            flash(f"Database error while booking: {err.msg}", "danger")
+            return redirect(redirect_url)
+        finally:
+            cur.close()
+
+    # GET: progressive selection (Customer -> Business -> Service -> Employee -> Date -> Q-07 slots)
+    customers = query(
+        "SELECT user_id, full_name, email FROM users WHERE role = 'customer' AND is_active = TRUE ORDER BY user_id LIMIT 50"
+    )
+    businesses = query("SELECT business_id, name, city FROM businesses WHERE is_active = TRUE ORDER BY name")
+
+    customer_id = request.args.get("customer_id", type=int) or (customers[0]["user_id"] if customers else None)
+    business_id = request.args.get("business_id", type=int) or (businesses[0]["business_id"] if businesses else None)
+    service_id = request.args.get("service_id", type=int)
+    employee_id = request.args.get("employee_id", type=int)
+    target_date = request.args.get("date", "").strip()
+
+    services = []
+    if business_id:
+        services = query(
+            """
+            SELECT service_id, name, duration_min, price
+            FROM services
+            WHERE business_id = %s AND is_active = TRUE
+            ORDER BY name
+            """,
+            (business_id,),
+        )
+        valid_service_ids = {s["service_id"] for s in services}
+        if service_id not in valid_service_ids:
+            service_id = services[0]["service_id"] if services else None
+
+    employees = []
+    if service_id:
+        employees = query(
+            """
+            SELECT e.employee_id, u.full_name, e.job_title
+            FROM employees e
+            JOIN users u ON u.user_id = e.user_id
+            JOIN employee_services ev ON ev.employee_id = e.employee_id
+            WHERE ev.service_id = %s AND e.is_active = TRUE AND u.is_active = TRUE
+            ORDER BY u.full_name
+            """,
+            (service_id,),
+        )
+        valid_emp_ids = {e["employee_id"] for e in employees}
+        if employee_id not in valid_emp_ids:
+            employee_id = employees[0]["employee_id"] if employees else None
+
+    schedules = []
+    slots = []
+    if employee_id:
+        schedules = _get_employee_schedules(employee_id)
+        if not target_date:
+            target_date = _next_scheduled_date(employee_id)
+        if service_id and target_date:
+            try:
+                date.fromisoformat(target_date)
+                slots = _get_available_slots(employee_id, service_id, target_date)
+            except ValueError:
+                flash("Invalid date format.", "danger")
+
+    return render_template(
+        "appointments/book.html",
+        customers=customers,
+        businesses=businesses,
+        services=services,
+        employees=employees,
+        schedules=schedules,
+        slots=slots,
+        customer_id=customer_id,
+        business_id=business_id,
+        service_id=service_id,
+        employee_id=employee_id,
+        target_date=target_date,
+        min_date=date.today().isoformat(),
+    )
+
+
+# ---------------------------------------------------------------- Reschedule Appointment (FR-23, NFR-10)
+@bp.route("/<int:appointment_id>/reschedule", methods=["GET", "POST"])
+def reschedule(appointment_id):
+    appt = query(
+        """
+        SELECT a.appointment_id, a.customer_id, a.employee_id, a.service_id,
+               a.appointment_date, a.start_time, a.end_time, a.booked_price, a.status,
+               s.name AS service_name, s.duration_min, s.business_id,
+               b.name AS business_name, u_emp.full_name AS employee_name
+        FROM appointments a
+        JOIN services s   ON s.service_id = a.service_id
+        JOIN businesses b ON b.business_id = s.business_id
+        JOIN employees e  ON e.employee_id = a.employee_id
+        JOIN users u_emp  ON u_emp.user_id = e.user_id
+        WHERE a.appointment_id = %s
+        """,
+        (appointment_id,),
+        one=True,
+    )
+    if not appt:
+        abort(404)
+
+    appt["start_str"] = _fmt_time(appt["start_time"])
+    appt["end_str"] = _fmt_time(appt["end_time"])
+
+    if request.method == "POST":
+        new_date_str = request.form.get("appointment_date", "").strip()
+        new_start_str = request.form.get("start_time", "").strip()
+        back_url = url_for("appointments.reschedule", appointment_id=appointment_id, date=new_date_str)
+
+        try:
+            new_date = date.fromisoformat(new_date_str)
+            new_start_t = _parse_time_str(new_start_str)
+        except ValueError:
+            flash("Invalid date or time.", "danger")
+            return redirect(back_url)
+
+        new_start_dt = datetime.combine(new_date, new_start_t)
+        if new_start_dt <= datetime.now():
+            flash("New appointment time must be in the future.", "danger")
+            return redirect(back_url)
+
+        new_end_dt = new_start_dt + timedelta(minutes=appt["duration_min"])
+        if new_end_dt.date() != new_date or new_end_dt.time() <= new_start_t:
+            flash("Appointment must start and end on the same day.", "danger")
+            return redirect(back_url)
+        new_end_t = new_end_dt.time()
+
+        db = get_db()
+        cur = db.cursor(dictionary=True, buffered=True)
+        try:
+            # Lock employee row (NFR-10)
+            cur.execute(
+                """
+                SELECT e.employee_id
+                FROM employees e
+                JOIN users u ON u.user_id = e.user_id
+                WHERE e.employee_id = %s AND e.is_active = TRUE AND u.is_active = TRUE
+                FOR UPDATE
+                """,
+                (appt["employee_id"],),
+            )
+            if not cur.fetchone():
+                db.rollback()
+                flash("Assigned employee is no longer active.", "danger")
+                return redirect(back_url)
+
+            # Enforce 2-hour rule on original appointment (FR-23)
+            cur.execute(
+                """
+                SELECT 1
+                FROM appointments
+                WHERE appointment_id = %s
+                  AND status = 'confirmed'
+                  AND TIMESTAMP(appointment_date, start_time) >= DATE_ADD(NOW(), INTERVAL 2 HOUR)
+                """,
+                (appointment_id,),
+            )
+            if not cur.fetchone():
+                db.rollback()
+                flash("Only confirmed appointments starting at least 2 hours from now can be rescheduled.", "danger")
+                return redirect(url_for("appointments.index", customer_id=appt["customer_id"]))
+
+            # Check business hours, employee shift, time off, and overlap (excluding self)
+            cur.execute(
+                """
+                SELECT 1 FROM business_hours
+                WHERE business_id = %s AND day_of_week = WEEKDAY(%s)
+                  AND is_closed = FALSE AND open_time <= %s AND close_time >= %s
+                """,
+                (appt["business_id"], new_date_str, new_start_t, new_end_t),
+            )
+            if not cur.fetchone():
+                db.rollback()
+                flash("Selected time is outside business opening hours.", "danger")
+                return redirect(back_url)
+
+            cur.execute(
+                """
+                SELECT 1 FROM employee_schedules
+                WHERE employee_id = %s AND day_of_week = WEEKDAY(%s)
+                  AND start_time <= %s AND end_time >= %s
+                """,
+                (appt["employee_id"], new_date_str, new_start_t, new_end_t),
+            )
+            if not cur.fetchone():
+                db.rollback()
+                flash("Selected time is outside the employee's working shift.", "danger")
+                return redirect(back_url)
+
+            cur.execute(
+                "SELECT 1 FROM employee_time_off WHERE employee_id = %s AND %s BETWEEN start_date AND end_date",
+                (appt["employee_id"], new_date_str),
+            )
+            if cur.fetchone():
+                db.rollback()
+                flash("Employee is on time off on the selected date.", "danger")
+                return redirect(back_url)
+
+            cur.execute(
+                """
+                SELECT COUNT(*) AS cnt
+                FROM appointments
+                WHERE employee_id = %s
+                  AND appointment_date = %s
+                  AND status = 'confirmed'
+                  AND appointment_id <> %s
+                  AND start_time < %s
+                  AND end_time > %s
+                """,
+                (appt["employee_id"], new_date_str, appointment_id, new_end_t, new_start_t),
+            )
+            if cur.fetchone()["cnt"] > 0:
+                db.rollback()
+                flash("Selected slot conflicts with another confirmed appointment.", "warning")
+                return redirect(back_url)
+
+            cur.execute(
+                """
+                UPDATE appointments
+                SET appointment_date = %s, start_time = %s, end_time = %s
+                WHERE appointment_id = %s
+                """,
+                (new_date_str, new_start_t, new_end_t, appointment_id),
+            )
+            db.commit()
+            flash(f"Appointment #{appointment_id} rescheduled to {new_date_str} at {_fmt_time(new_start_t)}.", "success")
+            return redirect(url_for("appointments.index", customer_id=appt["customer_id"]))
+        except mysql.connector.Error as err:
+            db.rollback()
+            flash(f"Database error: {err.msg}", "danger")
+            return redirect(back_url)
+        finally:
+            cur.close()
+
+    target_date = request.args.get("date", "").strip() or _next_scheduled_date(appt["employee_id"])
+    schedules = _get_employee_schedules(appt["employee_id"])
+    slots = []
+    try:
+        date.fromisoformat(target_date)
+        slots = _get_available_slots(
+            appt["employee_id"], appt["service_id"], target_date, exclude_appointment_id=appointment_id
+        )
+    except ValueError:
+        flash("Invalid date format.", "danger")
+
+    return render_template(
+        "appointments/reschedule.html",
+        appt=appt,
+        schedules=schedules,
+        slots=slots,
+        target_date=target_date,
+        min_date=date.today().isoformat(),
+    )
+
+
+# ---------------------------------------------------------------- Cancel Appointment (FR-23, NFR-12)
+@bp.route("/<int:appointment_id>/cancel", methods=["POST"])
+def cancel(appointment_id):
+    customer_id = request.form.get("customer_id", type=int)
+    if not customer_id:
+        flash("Customer identification is required to cancel an appointment.", "danger")
+        return redirect(url_for("appointments.index"))
+
+    try:
+        affected = _execute_rowcount(
+            """
+            UPDATE appointments
+            SET status = 'cancelled'
+            WHERE appointment_id = %s
+              AND customer_id = %s
+              AND status = 'confirmed'
+              AND TIMESTAMP(appointment_date, start_time) >= DATE_ADD(NOW(), INTERVAL 2 HOUR)
+            """,
+            (appointment_id, customer_id),
+        )
+    except mysql.connector.Error as err:
+        flash(f"Database error while cancelling: {err.msg}", "danger")
+        return redirect(url_for("appointments.index", customer_id=customer_id))
+
+    if affected:
+        flash(f"Appointment #{appointment_id} was cancelled (record preserved for history).", "success")
+    else:
+        flash("Could not cancel: appointment must belong to the customer, be confirmed, and start at least 2 hours away.", "warning")
+    return redirect(url_for("appointments.index", customer_id=customer_id))
+
+
+# ---------------------------------------------------------------- Business Schedule & Status Update (FR-24, FR-25)
+@bp.route("/schedule")
+def business_schedule():
+    businesses = query(
+        """
+        SELECT b.business_id, b.name, b.city, bo.user_id AS owner_user_id
+        FROM businesses b
+        JOIN business_owners bo ON bo.owner_id = b.owner_id
+        ORDER BY b.name
+        """
+    )
+    business_id = request.args.get("business_id", type=int) or (businesses[0]["business_id"] if businesses else None)
+    employee_id = request.args.get("employee_id", type=int)
+    service_id = request.args.get("service_id", type=int)
+    status_filter = request.args.get("status", "").strip()
+    date_filter = request.args.get("date", "").strip()
+
+    if date_filter:
+        try:
+            date.fromisoformat(date_filter)
+        except ValueError:
+            flash("Invalid date filter ignored. Use YYYY-MM-DD.", "warning")
+            date_filter = ""
+
+    employees, services, appointments = [], [], []
+    selected_business = next((b for b in businesses if b["business_id"] == business_id), None)
+
+    if selected_business:
+        employees = query(
+            """
+            SELECT e.employee_id, u.full_name
+            FROM employees e JOIN users u ON u.user_id = e.user_id
+            WHERE e.business_id = %s ORDER BY u.full_name
+            """,
+            (business_id,),
+        )
+        services = query(
+            "SELECT service_id, name FROM services WHERE business_id = %s ORDER BY name",
+            (business_id,),
+        )
+        sql = """
+            SELECT a.appointment_id, a.appointment_date, a.start_time, a.end_time,
+                   a.booked_price, a.status,
+                   u_cust.full_name AS customer_name,
+                   u_emp.full_name  AS employee_name,
+                   s.name           AS service_name
+            FROM appointments a
+            JOIN users u_cust       ON u_cust.user_id = a.customer_id
+            JOIN employees e        ON e.employee_id = a.employee_id
+            JOIN users u_emp        ON u_emp.user_id = e.user_id
+            JOIN services s         ON s.service_id = a.service_id
+            JOIN businesses b       ON b.business_id = s.business_id
+            JOIN business_owners bo ON bo.owner_id = b.owner_id
+            WHERE b.business_id = %s
+              AND bo.user_id = %s
+        """
+        params = [business_id, selected_business["owner_user_id"]]
+        if employee_id:
+            sql += " AND a.employee_id = %s"
+            params.append(employee_id)
+        if service_id:
+            sql += " AND a.service_id = %s"
+            params.append(service_id)
+        if status_filter in VALID_STATUSES:
+            sql += " AND a.status = %s"
+            params.append(status_filter)
+        if date_filter:
+            sql += " AND a.appointment_date = %s"
+            params.append(date_filter)
+        sql += " ORDER BY a.appointment_date DESC, a.start_time DESC LIMIT 60"
+
+        appointments = query(sql, tuple(params))
+        for a in appointments:
+            a["start_str"] = _fmt_time(a["start_time"])
+            a["end_str"] = _fmt_time(a["end_time"])
+
+    return render_template(
+        "appointments/schedule.html",
+        businesses=businesses,
+        selected_business=selected_business,
+        employees=employees,
+        services=services,
+        appointments=appointments,
+        selected_employee_id=employee_id,
+        selected_service_id=service_id,
+        selected_status=status_filter,
+        selected_date=date_filter,
+        statuses=VALID_STATUSES,
+        final_statuses=FINAL_STATUSES,
+    )
+
+
+@bp.route("/<int:appointment_id>/status", methods=["POST"])
+def update_status(appointment_id):
+    new_status = request.form.get("status", "").strip()
+    business_id = request.form.get("business_id", type=int)
+    owner_user_id = request.form.get("owner_user_id", type=int)
+
+    # Only allow transitioning confirmed appointments to a terminal status
+    # (prevents double-booking via re-confirming and preserves review integrity)
+    if new_status not in FINAL_STATUSES:
+        flash("Only transitions from 'confirmed' to 'completed', 'no_show', or 'cancelled' are allowed.", "danger")
+        return redirect(url_for("appointments.business_schedule", business_id=business_id))
+
+    try:
+        affected = _execute_rowcount(
+            """
+            UPDATE appointments a
+            JOIN services s         ON s.service_id = a.service_id
+            JOIN businesses b       ON b.business_id = s.business_id
+            JOIN business_owners bo ON bo.owner_id = b.owner_id
+            SET a.status = %s
+            WHERE a.appointment_id = %s
+              AND a.status = 'confirmed'
+              AND b.business_id = %s
+              AND bo.user_id = %s
+            """,
+            (new_status, appointment_id, business_id, owner_user_id),
+        )
+    except mysql.connector.Error as err:
+        flash(f"Database error while updating status: {err.msg}", "danger")
+        return redirect(url_for("appointments.business_schedule", business_id=business_id))
+
+    if affected:
+        flash(f"Appointment #{appointment_id} status updated to '{new_status}'.", "success")
+    else:
+        flash("Only 'confirmed' appointments belonging to your business can be updated.", "warning")
+    return redirect(url_for("appointments.business_schedule", business_id=business_id))
+
+
+# ---------------------------------------------------------------- Reviews CRUD & Owner Reply (FR-27, FR-28)
+@bp.route("/reviews")
+def list_reviews():
+    businesses = query(
+        """
+        SELECT b.business_id, b.name, b.city, bo.user_id AS owner_user_id
+        FROM businesses b
+        JOIN business_owners bo ON bo.owner_id = b.owner_id
+        ORDER BY b.name
+        """
+    )
+    business_id = request.args.get("business_id", type=int) or (businesses[0]["business_id"] if businesses else None)
+    selected_business = next((b for b in businesses if b["business_id"] == business_id), None)
+
+    summary = None
+    reviews = []
+    if selected_business:
+        summary = query(
+            """
+            SELECT COUNT(r.review_id) AS review_count,
+                   ROUND(AVG(r.rating), 2) AS avg_rating
+            FROM reviews r
+            JOIN appointments a ON a.appointment_id = r.appointment_id
+            JOIN services s     ON s.service_id = a.service_id
+            WHERE s.business_id = %s
+            """,
+            (business_id,),
+            one=True,
+        )
+        reviews = query(
+            """
+            SELECT r.review_id, r.appointment_id, r.rating, r.comment,
+                   r.owner_reply, r.replied_at, r.created_at,
+                   s.name AS service_name,
+                   u_cust.full_name AS customer_name,
+                   a.customer_id
+            FROM reviews r
+            JOIN appointments a ON a.appointment_id = r.appointment_id
+            JOIN services s     ON s.service_id = a.service_id
+            JOIN users u_cust   ON u_cust.user_id = a.customer_id
+            WHERE s.business_id = %s
+            ORDER BY r.created_at DESC
+            LIMIT 40
+            """,
+            (business_id,),
+        )
+
+    return render_template(
+        "appointments/reviews.html",
+        businesses=businesses,
+        selected_business=selected_business,
+        summary=summary,
+        reviews=reviews,
+    )
+
+
+@bp.route("/<int:appointment_id>/review", methods=["GET", "POST"])
+def create_review(appointment_id):
+    appt = query(
+        """
+        SELECT a.appointment_id, a.customer_id, a.appointment_date, a.status,
+               b.name AS business_name, s.name AS service_name, u_emp.full_name AS employee_name
+        FROM appointments a
+        JOIN services s   ON s.service_id = a.service_id
+        JOIN businesses b ON b.business_id = s.business_id
+        JOIN employees e  ON e.employee_id = a.employee_id
+        JOIN users u_emp  ON u_emp.user_id = e.user_id
+        WHERE a.appointment_id = %s
+        """,
+        (appointment_id,),
+        one=True,
+    )
+    if not appt:
+        abort(404)
+
+    if appt["status"] != "completed":
+        flash("Reviews can only be written for completed appointments.", "warning")
+        return redirect(url_for("appointments.index", customer_id=appt["customer_id"]))
+
+    if request.method == "POST":
+        rating = request.form.get("rating", type=int)
+        comment = request.form.get("comment", "").strip() or None
+
+        if rating is None or not (1 <= rating <= 5):
+            flash("Rating must be between 1 and 5.", "danger")
+            return render_template("appointments/review_form.html", appt=appt, review=None)
+
+        try:
+            db = get_db()
+            cur = db.cursor()
+            try:
+                cur.execute(
+                    """
+                    INSERT INTO reviews (appointment_id, rating, comment)
+                    SELECT a.appointment_id, %s, %s
+                    FROM appointments a
+                    WHERE a.appointment_id = %s
+                      AND a.customer_id = %s
+                      AND a.status = 'completed'
+                    """,
+                    (rating, comment, appointment_id, appt["customer_id"]),
+                )
+                inserted = cur.rowcount
+                db.commit()
+            except mysql.connector.Error:
+                db.rollback()
+                raise
+            finally:
+                cur.close()
+
+            if inserted:
+                flash("Review submitted successfully.", "success")
+            else:
+                flash("Review could not be submitted: appointment is no longer eligible.", "warning")
+            return redirect(url_for("appointments.index", customer_id=appt["customer_id"]))
+        except mysql.connector.IntegrityError:
+            flash("A review already exists for this appointment.", "warning")
+            return redirect(url_for("appointments.index", customer_id=appt["customer_id"]))
+        except mysql.connector.Error as err:
+            flash(f"Database error while saving review: {err.msg}", "danger")
+            return redirect(url_for("appointments.index", customer_id=appt["customer_id"]))
+
+    return render_template("appointments/review_form.html", appt=appt, review=None)
+
+
+@bp.route("/reviews/<int:review_id>/edit", methods=["GET", "POST"])
+def edit_review(review_id):
+    review = query(
+        """
+        SELECT r.review_id, r.appointment_id, r.rating, r.comment,
+               a.customer_id, a.appointment_date,
+               b.name AS business_name, s.name AS service_name, u_emp.full_name AS employee_name
+        FROM reviews r
+        JOIN appointments a ON a.appointment_id = r.appointment_id
+        JOIN services s     ON s.service_id = a.service_id
+        JOIN businesses b   ON b.business_id = s.business_id
+        JOIN employees e    ON e.employee_id = a.employee_id
+        JOIN users u_emp    ON u_emp.user_id = e.user_id
+        WHERE r.review_id = %s
+        """,
+        (review_id,),
+        one=True,
+    )
+    if not review:
+        abort(404)
+
+    if request.method == "POST":
+        rating = request.form.get("rating", type=int)
+        comment = request.form.get("comment", "").strip() or None
+        if rating is None or not (1 <= rating <= 5):
+            flash("Rating must be between 1 and 5.", "danger")
+            return render_template("appointments/review_form.html", appt=review, review=review)
+
+        try:
+            _execute_rowcount(
+                """
+                UPDATE reviews r
+                JOIN appointments a ON a.appointment_id = r.appointment_id
+                SET r.rating = %s, r.comment = %s
+                WHERE r.review_id = %s AND a.customer_id = %s
+                """,
+                (rating, comment, review_id, review["customer_id"]),
+            )
+            flash("Review updated.", "success")
+        except mysql.connector.Error as err:
+            flash(f"Database error while updating review: {err.msg}", "danger")
+        return redirect(url_for("appointments.index", customer_id=review["customer_id"]))
+
+    return render_template("appointments/review_form.html", appt=review, review=review)
+
+
+@bp.route("/reviews/<int:review_id>/delete", methods=["POST"])
+def delete_review(review_id):
+    customer_id = request.form.get("customer_id", type=int)
+    try:
+        affected = _execute_rowcount(
+            """
+            DELETE r
+            FROM reviews r
+            JOIN appointments a ON a.appointment_id = r.appointment_id
+            WHERE r.review_id = %s AND a.customer_id = %s
+            """,
+            (review_id, customer_id),
+        )
+    except mysql.connector.Error as err:
+        flash(f"Database error while deleting review: {err.msg}", "danger")
+        return redirect(url_for("appointments.index", customer_id=customer_id))
+
+    if affected:
+        flash("Review deleted.", "success")
+    else:
+        flash("Review not found or cannot be deleted.", "warning")
+    return redirect(url_for("appointments.index", customer_id=customer_id))
+
+
+@bp.route("/reviews/<int:review_id>/reply", methods=["POST"])
+def reply_review(review_id):
+    business_id = request.form.get("business_id", type=int)
+    owner_user_id = request.form.get("owner_user_id", type=int)
+    action = request.form.get("action", "save")
+    reply_text = request.form.get("owner_reply", "").strip()
+
+    try:
+        if action == "remove" or not reply_text:
+            affected = _execute_rowcount(
+                """
+                UPDATE reviews r
+                JOIN appointments a     ON a.appointment_id = r.appointment_id
+                JOIN services s         ON s.service_id = a.service_id
+                JOIN businesses b       ON b.business_id = s.business_id
+                JOIN business_owners bo ON bo.owner_id = b.owner_id
+                SET r.owner_reply = NULL, r.replied_at = NULL
+                WHERE r.review_id = %s AND b.business_id = %s AND bo.user_id = %s
+                """,
+                (review_id, business_id, owner_user_id),
+            )
+            msg = "Owner reply removed." if affected else "No reply removed."
+        else:
+            affected = _execute_rowcount(
+                """
+                UPDATE reviews r
+                JOIN appointments a     ON a.appointment_id = r.appointment_id
+                JOIN services s         ON s.service_id = a.service_id
+                JOIN businesses b       ON b.business_id = s.business_id
+                JOIN business_owners bo ON bo.owner_id = b.owner_id
+                SET r.owner_reply = %s, r.replied_at = NOW()
+                WHERE r.review_id = %s AND b.business_id = %s AND bo.user_id = %s
+                """,
+                (reply_text, review_id, business_id, owner_user_id),
+            )
+            msg = "Owner reply saved." if affected else "Authorization check failed."
+    except mysql.connector.Error as err:
+        flash(f"Database error while updating reply: {err.msg}", "danger")
+        return redirect(url_for("appointments.list_reviews", business_id=business_id))
+
+    flash(msg, "success" if affected else "warning")
+    return redirect(url_for("appointments.list_reviews", business_id=business_id))
+
+
+# ---------------------------------------------------------------- Complex Reports: Q-08 & Q-11
+@bp.route("/reports")
+def reports():
+    businesses = query(
+        """
+        SELECT b.business_id, b.name, b.city, bo.user_id AS owner_user_id
+        FROM businesses b
+        JOIN business_owners bo ON bo.owner_id = b.owner_id
+        ORDER BY b.name
+        """
+    )
+    business_id = request.args.get("business_id", type=int)
+    if not business_id:
+        default_biz = query(
+            """
+            SELECT s.business_id
+            FROM appointments a
+            JOIN services s ON s.service_id = a.service_id
+            WHERE a.status IN ('cancelled', 'no_show')
+              AND a.appointment_date >= DATE_SUB(CURDATE(), INTERVAL 3 MONTH)
+            GROUP BY s.business_id, a.customer_id
+            HAVING COUNT(*) >= 3
+            ORDER BY COUNT(*) DESC
+            LIMIT 1
+            """,
+            one=True,
+        )
+        if default_biz:
+            business_id = default_biz["business_id"]
+        elif businesses:
+            business_id = businesses[0]["business_id"]
+
+    selected_business = next((b for b in businesses if b["business_id"] == business_id), None)
+
+    frequent_cancellations = []
+    reply_stats = []
+    if selected_business:
+        # Q-08: Customers with >= 3 cancellations or no-shows in the last 3 months
+        frequent_cancellations = query(
+            """
+            SELECT u.user_id,
+                   u.full_name,
+                   u.email,
+                   COUNT(*) AS total_missed_or_cancelled,
+                   SUM(CASE WHEN a.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count,
+                   SUM(CASE WHEN a.status = 'no_show'   THEN 1 ELSE 0 END) AS no_show_count
+            FROM appointments a
+            JOIN users u    ON u.user_id = a.customer_id
+            JOIN services s ON s.service_id = a.service_id
+            WHERE s.business_id = %s
+              AND a.status IN ('cancelled', 'no_show')
+              AND a.appointment_date >= DATE_SUB(CURDATE(), INTERVAL 3 MONTH)
+            GROUP BY u.user_id, u.full_name, u.email
+            HAVING COUNT(*) >= 3
+            ORDER BY total_missed_or_cancelled DESC, u.full_name
+            """,
+            (business_id,),
+        )
+
+        # Q-11: Owner reply rate and average reply time per service
+        reply_stats = query(
+            """
+            SELECT s.service_id,
+                   s.name AS service_name,
+                   COUNT(r.review_id) AS total_reviews,
+                   SUM(CASE WHEN r.owner_reply IS NOT NULL THEN 1 ELSE 0 END) AS replied_reviews,
+                   ROUND(
+                       SUM(CASE WHEN r.owner_reply IS NOT NULL THEN 1 ELSE 0 END) * 100.0 / COUNT(r.review_id),
+                       2
+                   ) AS reply_rate_pct,
+                   ROUND(
+                       AVG(TIMESTAMPDIFF(HOUR, r.created_at, r.replied_at)),
+                       2
+                   ) AS avg_reply_hours
+            FROM reviews r
+            JOIN appointments a     ON a.appointment_id = r.appointment_id
+            JOIN services s         ON s.service_id = a.service_id
+            JOIN businesses b       ON b.business_id = s.business_id
+            JOIN business_owners bo ON bo.owner_id = b.owner_id
+            WHERE b.business_id = %s
+              AND bo.user_id = %s
+            GROUP BY s.service_id, s.name
+            ORDER BY reply_rate_pct ASC, total_reviews DESC
+            """,
+            (business_id, selected_business["owner_user_id"]),
+        )
+
+    return render_template(
+        "appointments/reports.html",
+        businesses=businesses,
+        selected_business=selected_business,
+        frequent_cancellations=frequent_cancellations,
+        reply_stats=reply_stats,
+    )

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit Review' if review else 'Write Review' }} - Smart Queue{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-3">{{ 'Edit Review' if review else 'Write a Review' }} (FR-27)</h1>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <p class="mb-1"><strong>Appointment:</strong> #{{ appt.appointment_id }} ({{ appt.appointment_date }})</p>
+        <p class="mb-1"><strong>Business:</strong> {{ appt.business_name }}</p>
+        <p class="mb-0"><strong>Service &amp; Employee:</strong> {{ appt.service_name }} · {{ appt.employee_name }}</p>
+    </div>
+</div>
+
+<form method="post" class="card p-3">
+    <div class="mb-3">
+        <label class="form-label">Rating (1 to 5)</label>
+        <select name="rating" class="form-select" required>
+            {% for star in [5, 4, 3, 2, 1] %}
+                <option value="{{ star }}" {% if review and review.rating == star %}selected{% endif %}>
+                    {{ star }} ★
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Comment (optional)</label>
+        <textarea name="comment" class="form-control" rows="4"
+                  placeholder="Share your experience...">{{ review.comment or '' if review else '' }}</textarea>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-success">{{ 'Update Review' if review else 'Submit Review' }}</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index', customer_id=appt.customer_id) }}">Cancel</a>
+    </div>
+</form>
+{% endblock %}

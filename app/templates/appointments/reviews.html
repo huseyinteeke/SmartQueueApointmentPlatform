@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Business Reviews - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Business Reviews &amp; Owner Replies (FR-28)</h1>
+    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Back to Appointments</a>
+</div>
+
+<form method="get" class="row g-2 align-items-end p-3 bg-light border rounded mb-4">
+    <div class="col-md-6">
+        <label class="form-label">Select Business</label>
+        <select name="business_id" class="form-select" onchange="this.form.submit()">
+            {% for b in businesses %}
+                <option value="{{ b.business_id }}" {% if selected_business and b.business_id == selected_business.business_id %}selected{% endif %}>
+                    {{ b.name }} ({{ b.city }})
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-6 text-md-end">
+        {% if summary %}
+            <span class="badge bg-warning text-dark fs-6">
+                Avg Rating: {{ summary.avg_rating or 'N/A' }} ★ ({{ summary.review_count }} reviews)
+            </span>
+        {% endif %}
+    </div>
+</form>
+
+{% for r in reviews %}
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between">
+            <div>
+                <strong>{{ r.customer_name }}</strong>
+                <span class="text-muted">· {{ r.service_name }} (Appointment #{{ r.appointment_id }})</span>
+            </div>
+            <span class="badge bg-primary">{{ r.rating }} / 5 ★</span>
+        </div>
+        <p class="mt-2 mb-2">{{ r.comment or '(No written comment)' }}</p>
+        <small class="text-muted">Posted: {{ r.created_at }}</small>
+
+        <hr>
+        {% if r.owner_reply %}
+            <div class="p-2 bg-light border-start border-4 border-primary mb-2">
+                <strong>Owner Reply:</strong> {{ r.owner_reply }}
+                <br><small class="text-muted">Replied at: {{ r.replied_at }}</small>
+            </div>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('appointments.reply_review', review_id=r.review_id) }}" class="row g-2">
+            <input type="hidden" name="business_id" value="{{ selected_business.business_id }}">
+            <input type="hidden" name="owner_user_id" value="{{ selected_business.owner_user_id }}">
+            <div class="col-md-9">
+                <input type="text" name="owner_reply" class="form-control form-control-sm"
+                       placeholder="Write or update owner reply..." value="{{ r.owner_reply or '' }}">
+            </div>
+            <div class="col-md-3 d-flex gap-1">
+                <button type="submit" name="action" value="save" class="btn btn-sm btn-primary flex-grow-1">Save Reply</button>
+                {% if r.owner_reply %}
+                    <button type="submit" name="action" value="remove" class="btn btn-sm btn-outline-danger">Remove</button>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+{% else %}
+<div class="alert alert-info">No reviews found for this business yet.</div>
+{% endfor %}
+{% endblock %}
