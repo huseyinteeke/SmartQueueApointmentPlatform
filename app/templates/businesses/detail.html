@@ -24,6 +24,7 @@
             </ul>
             <a class="btn btn-primary" href="{{ url_for('services.list_buss_service', business_id=b['business_id']) }}">List Services</a>
             <a class="btn btn-outline-primary ms-2" href="{{ url_for('queues.public_display', business_id=b['business_id']) }}">Virtual Queues</a>
+            <a class="btn btn-outline-secondary ms-2" href="{{ url_for('businesses.edit', business_id=b['business_id']) }}">Edit business</a>
         </div>
     </div>
     <div class="row">

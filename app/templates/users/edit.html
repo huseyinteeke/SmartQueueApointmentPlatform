@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Edit profile - Smart Queue{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('users.detail', user_id=u.user_id) }}" class="btn btn-outline-secondary mb-3">&larr; Back to profile</a>
+<h2 class="mb-3">Edit profile</h2>
+
+<div class="row">
+    <div class="col-md-7 col-lg-5">
+        <form method="post" class="card card-body mb-4">
+            <div class="mb-3">
+                <label class="form-label" for="email">E-mail</label>
+                <input class="form-control" id="email" value="{{ u.email }}" disabled>
+                <div class="form-text">The e-mail address is used for login and cannot be changed.</div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="full_name">Full name</label>
+                <input class="form-control" id="full_name" name="full_name" maxlength="100" required
+                       value="{{ request.form.full_name or u.full_name }}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="phone">Phone</label>
+                <input class="form-control" id="phone" name="phone" maxlength="20" placeholder="0532 123 45 67"
+                       value="{{ request.form.phone or u.phone or '' }}">
+            </div>
+            <button class="btn btn-primary">Save changes</button>
+        </form>
+
+        {% if u.is_active and u.role != 'admin' %}
+        <div class="card border-danger">
+            <div class="card-body">
+                <h3 class="h6 text-danger">Delete account</h3>
+                <p class="small mb-2">Your name, e-mail and phone are removed. Past appointments and reviews stay in the
+                    system without your personal data. This cannot be undone.</p>
+                <form method="post" action="{{ url_for('users.delete', user_id=u.user_id) }}"
+                      onsubmit="return confirm('Delete this account? This cannot be undone.');">
+                    <button class="btn btn-sm btn-outline-danger">Delete account</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

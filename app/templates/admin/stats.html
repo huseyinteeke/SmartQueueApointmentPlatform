@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Admin - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Platform statistics</h2>
+    <a href="{{ url_for('admin.owners') }}" class="btn btn-outline-primary">
+        Owner verification
+        {% if summary.pending_owners %}<span class="badge text-bg-warning ms-1">{{ summary.pending_owners }}</span>{% endif %}
+    </a>
+</div>
+
+<div class="row row-cols-2 row-cols-md-3 row-cols-lg-6 g-3 mb-4">
+    {% for label, value in [('Users', summary.total_users), ('Active users', summary.active_users),
+                            ('Verified owners', summary.verified_owners), ('Pending owners', summary.pending_owners),
+                            ('Active businesses', summary.active_businesses), ('Appointments', summary.total_appointments)] %}
+    <div class="col">
+        <div class="card h-100 text-center">
+            <div class="card-body">
+                <div class="fs-3 fw-semibold">{{ value }}</div>
+                <div class="small text-muted">{{ label }}</div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <h3 class="h5">Users per role</h3>
+        <table class="table table-sm">
+            <thead class="table-light"><tr><th>Role</th><th class="text-end">Users</th><th class="text-end">Active</th></tr></thead>
+            <tbody>
+            {% for r in roles %}
+            <tr>
+                <td><a href="{{ url_for('users.list_users', role=r.role) }}">{{ r.role|capitalize }}</a></td>
+                <td class="text-end">{{ r.users }}</td>
+                <td class="text-end">{{ r.active }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="col-lg-8">
+        <h3 class="h5">Appointments per month</h3>
+        {% if monthly %}
+        <table class="table table-sm">
+            <thead class="table-light">
+                <tr><th>Month</th><th class="text-end">Total</th><th class="text-end">Completed</th>
+                    <th class="text-end">Confirmed</th><th class="text-end">Cancelled</th><th class="text-end">No-show</th></tr>
+            </thead>
+            <tbody>
+            {% for m in monthly %}
+            <tr>
+                <td>{{ m.month }}</td>
+                <td class="text-end">{{ m.appointments }}</td>
+                <td class="text-end">{{ m.completed }}</td>
+                <td class="text-end">{{ m.confirmed }}</td>
+                <td class="text-end">{{ m.cancelled }}</td>
+                <td class="text-end">{{ m.no_show }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="alert alert-secondary">No appointments yet.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Owner verification - Smart Queue{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('admin.stats') }}" class="btn btn-outline-secondary mb-3">&larr; Platform statistics</a>
+<h2 class="mb-3">Business owners</h2>
+
+<ul class="nav nav-tabs mb-3">
+    {% for key, label in [('pending', 'Pending'), ('verified', 'Verified'), ('all', 'All')] %}
+    <li class="nav-item">
+        <a class="nav-link {{ 'active' if status == key }}" href="{{ url_for('admin.owners', status=key) }}">{{ label }}</a>
+    </li>
+    {% endfor %}
+</ul>
+
+{% if owners %}
+<table class="table table-hover align-middle">
+    <thead class="table-light">
+        <tr><th>Owner</th><th>Company</th><th>Tax number</th><th class="text-end">Businesses</th><th>Registered</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for o in owners %}
+    <tr>
+        <td>
+            <a href="{{ url_for('users.detail', user_id=o.user_id) }}">{{ o.full_name }}</a>
+            <div class="small text-muted">{{ o.email }}</div>
+        </td>
+        <td>{{ o.company_title or '-' }}</td>
+        <td>{{ o.tax_number or '-' }}</td>
+        <td class="text-end">{{ o.business_count }}</td>
+        <td>{{ o.created_at.strftime('%d.%m.%Y') }}</td>
+        <td>
+            {% if o.is_verified %}
+            <span class="badge text-bg-success">Verified {{ o.verified_at.strftime('%d.%m.%Y') }}</span>
+            {% else %}
+            <span class="badge text-bg-warning">Pending</span>
+            {% endif %}
+            {% if not o.is_active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
+        </td>
+        <td class="text-end">
+            {% if not o.is_verified %}
+            <form method="post" action="{{ url_for('admin.verify_owner', owner_id=o.owner_id) }}"
+                  onsubmit="return confirm('Verify {{ o.full_name }}?');">
+                <input type="hidden" name="status" value="{{ status }}">
+                <button class="btn btn-sm btn-success">Verify</button>
+            </form>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="alert alert-secondary">No owners in this list.</div>
+{% endif %}
+{% endblock %}

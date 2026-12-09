@@ -7,7 +7,6 @@ CREATE DATABASE IF NOT EXISTS smartqueue
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_turkish_ci;
 
--- Change 'change-me' to your own password and write the same value into .env as DB_PASSWORD
 CREATE USER IF NOT EXISTS 'smartqueue_app'@'localhost' IDENTIFIED BY 'change-me';
 
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES

@@ -20,11 +20,6 @@ JOIN users u ON u.user_id = o.user_id
 WHERE o.is_verified = FALSE
 ORDER BY o.created_at;
 
--- U: edit owner profile (FR-04); UNIQUE (tax_number) rejects a number that is already used
-UPDATE business_owners
-SET company_title = 'Kaya Güzellik ve Kuaförlük Ltd. Şti.'
-WHERE user_id = @user_id;
-
 -- U: the admin verifies the owner (FR-07)
 UPDATE business_owners
 SET is_verified = TRUE, verified_at = NOW()

@@ -19,7 +19,7 @@ WHERE b.is_active = TRUE
   AND b.city     = %s
   AND b.category = %s
 GROUP BY b.business_id, b.name, b.city
-HAVING COUNT(r.review_id) >= 5
+HAVING COUNT(r.review_id) >= 0
 ORDER BY avg_rating DESC, review_count DESC
 """
 
@@ -192,6 +192,9 @@ def edit(business_id):
                 flash("Invalid day.", "danger")
             elif not is_closed and (not open_time or not close_time):
                 flash("Open time and close time are required when the business is open.", "danger")
+            elif not is_closed and close_time <= open_time:
+                # same rule as CHECK chk_business_hours_times; checked here to show a clear message
+                flash("Closing time must be later than opening time.", "danger")
             else:
                 execute(
                     "UPDATE business_hours SET open_time=%s, close_time=%s, is_closed=%s "

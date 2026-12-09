@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}New business - Smart Queue{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('businesses.search') }}" class="btn btn-outline-secondary mb-3">&larr; All businesses</a>
+<h2 class="mb-3">New business</h2>
+
+<div class="row">
+    <div class="col-lg-7">
+        <form method="post" class="card card-body">
+            <div class="mb-3">
+                <label class="form-label" for="owner_id">Owner</label>
+                <select class="form-select" id="owner_id" name="owner_id" required>
+                    <option value="">Select an owner</option>
+                    {% for o in owners %}
+                    <option value="{{ o.owner_id }}" {{ 'selected' if form.get('owner_id') == o.owner_id|string }}>{{ o.full_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="row">
+                <div class="col-md-7 mb-3">
+                    <label class="form-label" for="name">Business name</label>
+                    <input class="form-control" id="name" name="name" maxlength="120" required value="{{ form.get('name', '') }}">
+                </div>
+                <div class="col-md-5 mb-3">
+                    <label class="form-label" for="category">Category</label>
+                    <select class="form-select" id="category" name="category" required>
+                        <option value="">Select</option>
+                        {% for key, label in categories.items() %}
+                        <option value="{{ key }}" {{ 'selected' if form.get('category') == key }}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-5 mb-3">
+                    <label class="form-label" for="city">City</label>
+                    <input class="form-control" id="city" name="city" maxlength="60" required value="{{ form.get('city', '') }}">
+                </div>
+                <div class="col-md-7 mb-3">
+                    <label class="form-label" for="phone">Phone</label>
+                    <input class="form-control" id="phone" name="phone" maxlength="20" value="{{ form.get('phone', '') }}">
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="address">Address</label>
+                <input class="form-control" id="address" name="address" maxlength="255" required value="{{ form.get('address', '') }}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="description">Description</label>
+                <textarea class="form-control" id="description" name="description" rows="3">{{ form.get('description', '') }}</textarea>
+            </div>
+            <p class="small text-muted">The business opens Monday to Saturday 09:00 to 18:00 and is closed on Sunday.
+                The opening hours can be changed after the business is created.</p>
+            <button class="btn btn-primary">Create business</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

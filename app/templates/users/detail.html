@@ -27,6 +27,20 @@
                     {% endif %}
                 </li>
             </ul>
+            <div class="mt-3 d-flex gap-2">
+                {% if u["is_active"] %}
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('users.edit', user_id=u['user_id']) }}">Edit profile</a>
+                {% endif %}
+                {% if u["role"] != "admin" and not u["email"].endswith("@example.invalid") %}
+                {# FR-07: admin action #}
+                <form method="post" action="{{ url_for('admin.set_user_active', user_id=u['user_id']) }}"
+                      onsubmit="return confirm('{{ 'Deactivate' if u['is_active'] else 'Reactivate' }} this account?');">
+                    <input type="hidden" name="active" value="{{ 0 if u['is_active'] else 1 }}">
+                    <button class="btn btn-sm {{ 'btn-outline-danger' if u['is_active'] else 'btn-outline-success' }}">
+                        {{ 'Deactivate account' if u['is_active'] else 'Reactivate account' }}</button>
+                </form>
+                {% endif %}
+            </div>
         </div>
     </div>
 
