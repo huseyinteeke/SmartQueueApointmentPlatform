@@ -10,6 +10,7 @@ Run from the project root after sql/schema.sql has been executed:
 DRAFT: function bodies marked TODO still have to be written.
 """
 import argparse
+import json
 import os
 import random
 from datetime import date, datetime, time, timedelta
@@ -200,40 +201,170 @@ def seed_business_owners(cur, owner_user_ids):
 
 
 # ---------------------------------------------------------------- 3. businesses (Hüseyin)
+# Real business names, addresses, phones and opening hours come from OpenStreetMap (osm_fetch.py).
+# Data (c) OpenStreetMap contributors, ODbL. If the file is missing, generated businesses are used.
+OSM_PATH = os.path.join(os.path.dirname(__file__), 'data', 'osm_businesses.json')
+N_BUSINESSES = 30
+OSM_DAYS = {'Mo': 0, 'Tu': 1, 'We': 2, 'Th': 3, 'Fr': 4, 'Sa': 5, 'Su': 6}
+
+
+def parse_opening_hours(text):
+    """Read simple OSM opening_hours values such as 'Mo-Fr 09:00-19:00; Sa 10:00-16:00; Su off'.
+
+    Returns {day: (open 'HH:MM', close 'HH:MM') or None} for all 7 days, or None when the value uses
+    rules this parser does not support (24/7, public holidays, dates, overnight hours).
+    With a lunch break ('09:00-12:00,13:00-18:00') the first opening and the last closing time are used.
+    """
+    if not text or any(x in text for x in ('24/7', 'PH', 'SH', '"', '+', 'week', 'sunrise', 'sunset')):
+        return None
+    week = {d: None for d in range(7)}
+    for rule in [r.strip() for r in text.split(';') if r.strip()]:
+        parts = rule.split(None, 1)
+        if len(parts) != 2:
+            return None
+        day_part, time_part = parts
+        days = set()
+        for chunk in day_part.split(','):
+            if '-' in chunk:
+                a, b = chunk.split('-', 1)
+                if a not in OSM_DAYS or b not in OSM_DAYS:
+                    return None
+                d = OSM_DAYS[a]
+                while True:
+                    days.add(d)
+                    if d == OSM_DAYS[b]:
+                        break
+                    d = (d + 1) % 7
+            elif chunk in OSM_DAYS:
+                days.add(OSM_DAYS[chunk])
+            else:
+                return None
+        if time_part.strip() in ('off', 'closed'):
+            for d in days:
+                week[d] = None
+            continue
+        spans = [s.strip() for s in time_part.split(',')]
+        try:
+            opens = [s.split('-')[0] for s in spans]
+            closes = [s.split('-')[1] for s in spans]
+            o, c = min(opens), max(closes)
+            if not ('06:00' <= o < c <= '23:59') or len(o) != 5 or len(c) != 5:
+                return None
+            time.fromisoformat(o), time.fromisoformat(c)
+        except (IndexError, ValueError):
+            return None
+        for d in days:
+            week[d] = (o, c)
+    if sum(1 for v in week.values() if v) < 4:          # too few open days for realistic schedules
+        return None
+    return week
+
+
+def osm_address(tags, city):
+    street = tags.get('addr:street')
+    if not street:
+        return None
+    no = tags.get('addr:housenumber')
+    district = tags.get('addr:district') or tags.get('addr:suburb')
+    parts = [f'{street} No: {no}' if no else street]
+    if district:
+        parts.append(district)
+    parts.append(city)
+    return ', '.join(parts)[:255]
+
+
+def osm_phone(tags):
+    raw = tags.get('phone') or tags.get('contact:phone')
+    if not raw:
+        return None
+    raw = raw.split(';')[0].strip()
+    return raw if len(raw) <= 20 else None
+
+
+def pick_osm_places():
+    """Choose N_BUSINESSES places: every category and city as evenly as possible, complete records first."""
+    if not os.path.exists(OSM_PATH):
+        return None
+    with open(OSM_PATH, encoding='utf-8') as f:
+        places = json.load(f)['places']
+    usable = [p for p in places if osm_address(p['tags'], p['city']) and len(p['tags']['name']) <= 120]
+    for p in usable:
+        p['score'] = (bool(osm_phone(p['tags'])) + bool(parse_opening_hours(p['tags'].get('opening_hours'))),
+                      random.random())
+    pools = {}
+    for p in usable:
+        pools.setdefault((p['category'], p['city']), []).append(p)
+    for pool in pools.values():
+        pool.sort(key=lambda p: p['score'], reverse=True)
+
+    chosen, names = [], set()
+    categories = list(BUSINESS_TYPES)
+    per_category = N_BUSINESSES // len(categories)
+    for i, category in enumerate(categories):
+        city_order = CITIES[i % len(CITIES):] + CITIES[:i % len(CITIES)]   # rotate so cities are spread evenly
+        picked = 0
+        while picked < per_category and any(pools.get((category, c)) for c in city_order):
+            for c in city_order:
+                pool = pools.get((category, c))
+                while pool:
+                    p = pool.pop(0)
+                    if p['tags']['name'] not in names:
+                        names.add(p['tags']['name'])
+                        chosen.append(p)
+                        picked += 1
+                        break
+                if picked == per_category:
+                    break
+    return chosen if len(chosen) == N_BUSINESSES else None
+
+
 def seed_businesses(cur, owners):
     """30 businesses spread over CITIES and all BUSINESS_TYPES.
 
     Every verified owner gets 1 business and some of them get a second one, so the total is 30.
     Owners still waiting for verification have no business yet.
-    Returns a list of dicts: {'id', 'type', 'owner_id', 'city'} so later steps know the business type.
+    Names, addresses, phones and opening hours are real OpenStreetMap data when osm_businesses.json exists.
+    Returns a list of dicts: {'id', 'type', 'owner_id', 'city', 'osm_hours'} so later steps know the business type.
     """
     sql = ('INSERT INTO businesses (owner_id, name, category, city, address, phone, description, is_active, created_at) '
            'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)')
-    n_businesses = 30
     verified = [o for o in owners if o['verified']]
-    extra = max(0, n_businesses - len(verified))
-    slots = (verified + random.sample(verified, min(extra, len(verified))))[:n_businesses]
+    extra = max(0, N_BUSINESSES - len(verified))
+    slots = (verified + random.sample(verified, min(extra, len(verified))))[:N_BUSINESSES]
     latest_start = datetime.now() - timedelta(days=HISTORY_DAYS + 1)   # open before the appointment history starts
-    types = [list(BUSINESS_TYPES)[i % len(BUSINESS_TYPES)] for i in range(len(slots))]
-    cities = [CITIES[i % len(CITIES)] for i in range(len(slots))]
-    random.shuffle(types)
-    random.shuffle(cities)
 
-    businesses, used_names = [], set()
-    for owner, btype, city in zip(slots, types, cities):
-        prefix = BUSINESS_TYPES[btype][0]
-        name = f'{prefix} {fake.first_name()}'
-        while name in used_names:
+    osm = pick_osm_places()
+    if osm:
+        random.shuffle(osm)
+        rows = [(p['category'], p['city'], p['tags']['name'], osm_address(p['tags'], p['city']),
+                 osm_phone(p['tags']) or phone_number(), parse_opening_hours(p['tags'].get('opening_hours')))
+                for p in osm]
+        print(f'businesses: {len(rows)} real places from OpenStreetMap')
+    else:
+        print('businesses: osm_businesses.json not found, using generated businesses')
+        types = [list(BUSINESS_TYPES)[i % len(BUSINESS_TYPES)] for i in range(len(slots))]
+        cities = [CITIES[i % len(CITIES)] for i in range(len(slots))]
+        random.shuffle(types)
+        random.shuffle(cities)
+        rows, used_names = [], set()
+        for btype, city in zip(types, cities):
+            prefix = BUSINESS_TYPES[btype][0]
             name = f'{prefix} {fake.first_name()}'
-        used_names.add(name)
-        address = (f'{random.choice(STREETS)} No: {random.randint(1, 150)}, '
-                   f'{random.choice(DISTRICTS[city])}, {city}')
+            while name in used_names:
+                name = f'{prefix} {fake.first_name()}'
+            used_names.add(name)
+            address = (f'{random.choice(STREETS)} No: {random.randint(1, 150)}, '
+                       f'{random.choice(DISTRICTS[city])}, {city}')
+            rows.append((btype, city, name, address, phone_number(), None))
+
+    businesses = []
+    for owner, (btype, city, name, address, phone, osm_hours) in zip(slots, rows):
+        prefix = BUSINESS_TYPES[btype][0]
         description = f'{prefix} hizmetleri, {city}.' if random.random() < 0.7 else None
         active = random.random() > 0.07                      # about 2 inactive businesses
         created = min(owner['created'] + timedelta(days=random.randint(1, 30)), latest_start)
-        bid = insert_one(cur, sql, (owner['id'], name, btype, city, address, phone_number(), description,
-                                    active, created))
-        businesses.append({'id': bid, 'type': btype, 'owner_id': owner['id'], 'city': city})
+        bid = insert_one(cur, sql, (owner['id'], name, btype, city, address, phone, description, active, created))
+        businesses.append({'id': bid, 'type': btype, 'owner_id': owner['id'], 'city': city, 'osm_hours': osm_hours})
     return businesses
 
 
@@ -241,7 +372,8 @@ def seed_businesses(cur, owners):
 def seed_business_hours(cur, businesses):
     """Exactly 7 rows per business (day_of_week 0 = Monday ... 6 = Sunday).
 
-    Weekday and Saturday hours depend on the business type; about half of the businesses are closed on Sunday.
+    Real OpenStreetMap opening hours are used when they could be read. Otherwise weekday and Saturday hours
+    depend on the business type and about half of the businesses are closed on Sunday.
     Returns {business_id: {day: (open_time, close_time) or None}} for the schedule and appointment steps.
     """
     sql = ('INSERT INTO business_hours (business_id, day_of_week, open_time, close_time, is_closed) '
@@ -251,9 +383,13 @@ def seed_business_hours(cur, businesses):
     for b in businesses:
         _, weekday, saturday = BUSINESS_TYPES[b['type']]
         sunday = SUNDAY_HOURS if random.random() < 0.5 else None
+        osm_week = b.get('osm_hours')
         week = {}
         for day in range(7):
-            span = weekday if day < 5 else saturday if day == 5 else sunday
+            if osm_week:
+                span = osm_week[day]
+            else:
+                span = weekday if day < 5 else saturday if day == 5 else sunday
             if span is None:
                 week[day] = None
                 rows.append((b['id'], day, None, None, True))
