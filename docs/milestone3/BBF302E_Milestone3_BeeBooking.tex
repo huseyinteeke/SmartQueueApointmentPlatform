@@ -1,0 +1,1409 @@
+% BBF 302E Milestone 3 report, team BeeBooking. Generated from BBF302E_Milestone3_BeeBooking.docx.
+% Compile with:  xelatex BBF302E_Milestone3_BeeBooking.tex   (run twice for the table layout)
+\documentclass[10pt,a4paper]{article}
+\usepackage[a4paper,margin=2cm,headheight=14pt]{geometry}
+\usepackage{fontspec}
+% Calibri and Consolas on Windows; Carlito (same metrics as Calibri) and Latin Modern Mono elsewhere, e.g. Overleaf
+\IfFontExistsTF{Calibri}{\setmainfont{Calibri}}{\setmainfont{Carlito}}
+\IfFontExistsTF{Consolas}{\setmonofont{Consolas}}{}
+\usepackage{amssymb}
+\usepackage[table]{xcolor}
+\usepackage{longtable,array}
+\usepackage{needspace}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{titlesec}
+\definecolor{titleblue}{HTML}{1F3864}
+\definecolor{headblue}{HTML}{2E5597}
+\definecolor{guidegray}{HTML}{808080}
+\definecolor{headgray}{HTML}{DCE6F2}
+\titleformat*{\section}{\Large\bfseries\color{headblue}}
+\titleformat*{\subsection}{\large\bfseries\color{headblue}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{6pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small BBF 302E · Milestone 3 · Team: BeeBooking}
+\fancyfoot[L]{\small BBF 302E · Milestone 3 · Fall 2026}
+\fancyfoot[R]{\small \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\begin{document}
+{\centering\Huge\bfseries\color{titleblue} BBF 302E Database Systems\par}
+
+{\centering\Huge\bfseries\color{titleblue} Database Queries and Web App Development\par}
+
+Milestone 3 · Fall 2026
+
+Submission: Upload the progress report to Ninova by 23:59 on December 11, 2026. Only the team leader submits.
+
+Instructions: Replace gray italic guidance and examples with your own content. Add rows and pages as necessary. Sections 2–9 correspond directly to the Milestone 3 rubric. Complete all sections, including those without separate grading points. Report actual implementation, not only plans.
+
+\section*{1. Team and Project Information}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.466\linewidth}|>{\raggedright\arraybackslash}p{0.466\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Field} & \textbf{Details} \\ \hline
+\endhead
+Team name & BeeBooking \\ \hline
+Project topic & Smart Queue \& Appointment Platform \\ \hline
+Team leader & Hüseyin Teke (150230089) \\ \hline
+Team members (names and student IDs) & Hüseyin Teke, 150230089 \newline Efe Karan Hacımustafaoğlu, 150240313 \newline Daniel Ikeoluwa Akosile, 150220936 \newline Yunus Kaan Öztürk, 150230107 \newline Kerem Kavun, 150230014 \\ \hline
+GitHub repository URL & \url{https://github.com/huseyinteeke/SmartQueueApointmentPlatform} \\ \hline
+Relational DBMS & MySQL 8.0.46 (InnoDB engine, utf8mb4 character set) \\ \hline
+\end{longtable}
+
+\section*{2. Database Schema Implementation [20 Points]}
+
+\needspace{8\baselineskip}\subsection*{2.1 Implemented Table Overview}
+
+All 14 tables of the Milestone 2 data model are implemented in MySQL and filled with sample data. No new tables were added. The responsible members are the same as in Milestone 2.
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Table name} & \textbf{Related M2 table} & \textbf{Implementation status} & \textbf{Responsible member} \\ \hline
+\endhead
+users & Table 1: users & Implemented & Hüseyin Teke \\ \hline
+business\_\allowbreak{}owners & Table 2: business\_\allowbreak{}owners & Implemented & Hüseyin Teke \\ \hline
+businesses & Table 3: businesses & Implemented & Hüseyin Teke \\ \hline
+business\_\allowbreak{}hours & Table 4: business\_\allowbreak{}hours & Implemented & Hüseyin Teke \\ \hline
+service\_\allowbreak{}categories & Table 5: service\_\allowbreak{}categories & Implemented & Efe Karan Hacımustafaoğlu \\ \hline
+services & Table 6: services & Implemented & Efe Karan Hacımustafaoğlu \\ \hline
+employee\_\allowbreak{}services & Table 7: employee\_\allowbreak{}services & Implemented & Efe Karan Hacımustafaoğlu \\ \hline
+employees & Table 8: employees & Implemented & Daniel Ikeoluwa Akosile \\ \hline
+employee\_\allowbreak{}schedules & Table 9: employee\_\allowbreak{}schedules & Implemented & Daniel Ikeoluwa Akosile \\ \hline
+employee\_\allowbreak{}time\_\allowbreak{}off & Table 10: employee\_\allowbreak{}time\_\allowbreak{}off & Implemented & Daniel Ikeoluwa Akosile \\ \hline
+appointments & Table 11: appointments & Implemented & Yunus Kaan Öztürk \\ \hline
+reviews & Table 12: reviews & Implemented & Yunus Kaan Öztürk \\ \hline
+queues & Table 13: queues & Implemented & Kerem Kavun \\ \hline
+queue\_\allowbreak{}entries & Table 14: queue\_\allowbreak{}entries & Implemented & Kerem Kavun \\ \hline
+\end{longtable}
+
+\needspace{8\baselineskip}\subsection*{2.2 SQL Schema Implementation}
+
+The schema is created by two files. \textbf{sql/create\_database.sql} is run once as the MySQL root user and creates the database smartqueue (utf8mb4, Turkish collation) and the application user smartqueue\_app, which has only the privileges the application needs. \textbf{sql/schema.sql} creates the 14 tables. It first drops the tables in reverse foreign key order, so the file can be run again to rebuild an empty database. The employees table is created before employee\_services because the junction table references it. No ALTER TABLE statements are used; all keys and constraints are part of the CREATE TABLE statements. The complete file is shown below.
+
+\needspace{4\baselineskip}
+\textbf{Source file: sql/schema.sql}
+\nopagebreak
+
+\begingroup\fontsize{7.5}{8.6}\selectfont
+\begin{verbatim}
+-- BeeBooking (Smart Queue & Appointment Platform) - database schema
+-- Follows the 14 tables of the Milestone 2 data model document (Section 6).
+-- Run after sql/create_database.sql:
+--   mysql -u smartqueue_app -p smartqueue < sql/schema.sql
+-- Re-running the file drops and recreates all tables (all data is lost).
+
+SET NAMES utf8mb4;
+
+DROP TABLE IF EXISTS queue_entries;
+DROP TABLE IF EXISTS queues;
+DROP TABLE IF EXISTS reviews;
+DROP TABLE IF EXISTS appointments;
+DROP TABLE IF EXISTS employee_time_off;
+DROP TABLE IF EXISTS employee_schedules;
+DROP TABLE IF EXISTS employee_services;
+DROP TABLE IF EXISTS employees;
+DROP TABLE IF EXISTS services;
+DROP TABLE IF EXISTS service_categories;
+DROP TABLE IF EXISTS business_hours;
+DROP TABLE IF EXISTS businesses;
+DROP TABLE IF EXISTS business_owners;
+DROP TABLE IF EXISTS users;
+
+
+-- Table 1: users
+CREATE TABLE users (
+    user_id        INT          NOT NULL AUTO_INCREMENT,
+    full_name      VARCHAR(100) NOT NULL,
+    email          VARCHAR(120) NOT NULL,
+    password_hash  VARCHAR(255) NOT NULL,
+    phone          VARCHAR(20)  NULL,
+    role           ENUM('admin', 'owner', 'employee', 'customer') NOT NULL DEFAULT 'customer',
+    is_active      BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id),
+    UNIQUE KEY uq_users_email (email)
+) ENGINE = InnoDB;
+
+
+-- Table 2: business_owners
+CREATE TABLE business_owners (
+    owner_id       INT          NOT NULL AUTO_INCREMENT,
+    user_id        INT          NOT NULL,
+    company_title  VARCHAR(150) NULL,
+    tax_number     VARCHAR(20)  NULL,
+    is_verified    BOOLEAN      NOT NULL DEFAULT FALSE,
+    verified_at    DATETIME     NULL,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (owner_id),
+    UNIQUE KEY uq_business_owners_user (user_id),
+    UNIQUE KEY uq_business_owners_tax (tax_number),
+    CONSTRAINT fk_business_owners_user FOREIGN KEY (user_id)
+        REFERENCES users (user_id) ON DELETE RESTRICT
+) ENGINE = InnoDB;
+
+
+-- Table 3: businesses
+CREATE TABLE businesses (
+    business_id    INT          NOT NULL AUTO_INCREMENT,
+    owner_id       INT          NOT NULL,
+    name           VARCHAR(120) NOT NULL,
+    category       ENUM('hair_salon', 'barber', 'beauty_center', 'repair_shop', 'service_center', 'other') NOT NULL,
+    city           VARCHAR(60)  NOT NULL,
+    address        VARCHAR(255) NOT NULL,
+    phone          VARCHAR(20)  NULL,
+    description    TEXT         NULL,
+    is_active      BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (business_id),
+    KEY idx_businesses_city (city),
+    CONSTRAINT fk_businesses_owner FOREIGN KEY (owner_id)
+        REFERENCES business_owners (owner_id) ON DELETE RESTRICT
+) ENGINE = InnoDB;
+
+
+-- Table 4: business_hours (weak entity of businesses, 0 = Monday ... 6 = Sunday)
+CREATE TABLE business_hours (
+    business_hours_id INT     NOT NULL AUTO_INCREMENT,
+    business_id       INT     NOT NULL,
+    day_of_week       TINYINT NOT NULL,
+    open_time         TIME    NULL,
+    close_time        TIME    NULL,
+    is_closed         BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (business_hours_id),
+    UNIQUE KEY uq_business_hours_day (business_id, day_of_week),
+    CONSTRAINT chk_business_hours_day CHECK (day_of_week BETWEEN 0 AND 6),
+    CONSTRAINT chk_business_hours_times CHECK (
+        is_closed = TRUE OR (open_time IS NOT NULL AND close_time IS NOT NULL AND close_time > open_time)),
+    CONSTRAINT fk_business_hours_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+
+-- Table 5: service_categories
+CREATE TABLE service_categories (
+    category_id    INT          NOT NULL AUTO_INCREMENT,
+    business_id    INT          NOT NULL,
+    name           VARCHAR(60)  NOT NULL,
+    description    VARCHAR(255) NULL,
+    PRIMARY KEY (category_id),
+    UNIQUE KEY uq_service_categories_name (business_id, name),
+    CONSTRAINT fk_service_categories_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+
+-- Table 6: services
+CREATE TABLE services (
+    service_id     INT           NOT NULL AUTO_INCREMENT,
+    business_id    INT           NOT NULL,
+    category_id    INT           NULL,
+    name           VARCHAR(100)  NOT NULL,
+    description    TEXT          NULL,
+    duration_min   SMALLINT      NOT NULL,
+    price          DECIMAL(10,2) NOT NULL,
+    is_active      BOOLEAN       NOT NULL DEFAULT TRUE,
+    created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (service_id),
+    UNIQUE KEY uq_services_name (business_id, name),
+    CONSTRAINT chk_services_duration CHECK (duration_min > 0),
+    CONSTRAINT chk_services_price CHECK (price >= 0),
+    CONSTRAINT fk_services_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE,
+    CONSTRAINT fk_services_category FOREIGN KEY (category_id)
+        REFERENCES service_categories (category_id) ON DELETE SET NULL
+) ENGINE = InnoDB;
+
+
+-- Table 8: employees (created before Table 7 because employee_services references it)
+CREATE TABLE employees (
+    employee_id    INT         NOT NULL AUTO_INCREMENT,
+    user_id        INT         NOT NULL,
+    business_id    INT         NOT NULL,
+    job_title      VARCHAR(60) NOT NULL,
+    hire_date      DATE        NOT NULL,
+    is_active      BOOLEAN     NOT NULL DEFAULT TRUE,
+    PRIMARY KEY (employee_id),
+    UNIQUE KEY uq_employees_user (user_id),
+    CONSTRAINT fk_employees_user FOREIGN KEY (user_id)
+        REFERENCES users (user_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_employees_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+
+-- Table 7: employee_services (M:N between employees and services)
+CREATE TABLE employee_services (
+    employee_id    INT      NOT NULL,
+    service_id     INT      NOT NULL,
+    assigned_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (employee_id, service_id),
+    CONSTRAINT fk_employee_services_employee FOREIGN KEY (employee_id)
+        REFERENCES employees (employee_id) ON DELETE CASCADE,
+    CONSTRAINT fk_employee_services_service FOREIGN KEY (service_id)
+        REFERENCES services (service_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+
+-- Table 9: employee_schedules (weak entity of employees)
+CREATE TABLE employee_schedules (
+    schedule_id    INT     NOT NULL AUTO_INCREMENT,
+    employee_id    INT     NOT NULL,
+    day_of_week    TINYINT NOT NULL,
+    start_time     TIME    NOT NULL,
+    end_time       TIME    NOT NULL,
+    PRIMARY KEY (schedule_id),
+    UNIQUE KEY uq_employee_schedules_shift (employee_id, day_of_week, start_time),
+    CONSTRAINT chk_employee_schedules_day CHECK (day_of_week BETWEEN 0 AND 6),
+    CONSTRAINT chk_employee_schedules_times CHECK (end_time > start_time),
+    CONSTRAINT fk_employee_schedules_employee FOREIGN KEY (employee_id)
+        REFERENCES employees (employee_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+
+-- Table 10: employee_time_off (weak entity of employees)
+CREATE TABLE employee_time_off (
+    time_off_id    INT          NOT NULL AUTO_INCREMENT,
+    employee_id    INT          NOT NULL,
+    start_date     DATE         NOT NULL,
+    end_date       DATE         NOT NULL,
+    reason         ENUM('vacation', 'sick', 'other') NOT NULL,
+    note           VARCHAR(255) NULL,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (time_off_id),
+    UNIQUE KEY uq_employee_time_off_start (employee_id, start_date),
+    CONSTRAINT chk_employee_time_off_dates CHECK (end_date >= start_date),
+    CONSTRAINT fk_employee_time_off_employee FOREIGN KEY (employee_id)
+        REFERENCES employees (employee_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+
+-- Table 11: appointments
+CREATE TABLE appointments (
+    appointment_id   INT           NOT NULL AUTO_INCREMENT,
+    customer_id      INT           NOT NULL,
+    employee_id      INT           NOT NULL,
+    service_id       INT           NOT NULL,
+    appointment_date DATE          NOT NULL,
+    start_time       TIME          NOT NULL,
+    end_time         TIME          NOT NULL,
+    booked_price     DECIMAL(10,2) NOT NULL,
+    status           ENUM('confirmed', 'completed', 'no_show', 'cancelled') NOT NULL DEFAULT 'confirmed',
+    created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (appointment_id),
+    KEY idx_appointments_customer_date (customer_id, appointment_date),
+    KEY idx_appointments_employee_date (employee_id, appointment_date),
+    CONSTRAINT chk_appointments_times CHECK (end_time > start_time),
+    CONSTRAINT chk_appointments_price CHECK (booked_price >= 0),
+    CONSTRAINT fk_appointments_customer FOREIGN KEY (customer_id)
+        REFERENCES users (user_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_appointments_employee FOREIGN KEY (employee_id)
+        REFERENCES employees (employee_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_appointments_service FOREIGN KEY (service_id)
+        REFERENCES services (service_id) ON DELETE RESTRICT
+) ENGINE = InnoDB;
+
+
+-- Table 12: reviews (at most one per appointment)
+CREATE TABLE reviews (
+    review_id      INT              NOT NULL AUTO_INCREMENT,
+    appointment_id INT              NOT NULL,
+    rating         TINYINT UNSIGNED NOT NULL,
+    comment        TEXT             NULL,
+    owner_reply    TEXT             NULL,
+    replied_at     DATETIME         NULL,
+    created_at     DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (review_id),
+    UNIQUE KEY uq_reviews_appointment (appointment_id),
+    CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5),
+    CONSTRAINT fk_reviews_appointment FOREIGN KEY (appointment_id)
+        REFERENCES appointments (appointment_id) ON DELETE RESTRICT
+) ENGINE = InnoDB;
+
+
+-- Table 13: queues
+CREATE TABLE queues (
+    queue_id        INT      NOT NULL AUTO_INCREMENT,
+    business_id     INT      NOT NULL,
+    service_id      INT      NULL,
+    queue_date      DATE     NOT NULL,
+    max_capacity    SMALLINT NOT NULL,
+    status          ENUM('open', 'closed') NOT NULL DEFAULT 'open',
+    avg_service_min SMALLINT NOT NULL DEFAULT 15,
+    created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (queue_id),
+    CONSTRAINT chk_queues_capacity CHECK (max_capacity > 0),
+    CONSTRAINT chk_queues_avg_service CHECK (avg_service_min > 0),
+    CONSTRAINT fk_queues_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE,
+    CONSTRAINT fk_queues_service FOREIGN KEY (service_id)
+        REFERENCES services (service_id) ON DELETE SET NULL
+) ENGINE = InnoDB;
+
+
+-- Table 14: queue_entries (weak entity of queues)
+CREATE TABLE queue_entries (
+    entry_id       INT      NOT NULL AUTO_INCREMENT,
+    queue_id       INT      NOT NULL,
+    customer_id    INT      NOT NULL,
+    ticket_no      SMALLINT NOT NULL,
+    status         ENUM('waiting', 'called', 'served', 'left', 'no_show') NOT NULL DEFAULT 'waiting',
+    joined_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    called_at      DATETIME NULL,
+    served_at      DATETIME NULL,
+    served_by      INT      NULL,
+    PRIMARY KEY (entry_id),
+    UNIQUE KEY uq_queue_entries_ticket (queue_id, ticket_no),
+    CONSTRAINT chk_queue_entries_ticket CHECK (ticket_no > 0),
+    CONSTRAINT fk_queue_entries_queue FOREIGN KEY (queue_id)
+        REFERENCES queues (queue_id) ON DELETE CASCADE,
+    CONSTRAINT fk_queue_entries_customer FOREIGN KEY (customer_id)
+        REFERENCES users (user_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_queue_entries_employee FOREIGN KEY (served_by)
+        REFERENCES employees (employee_id) ON DELETE SET NULL
+) ENGINE = InnoDB;
+\end{verbatim}
+\endgroup
+
+\needspace{8\baselineskip}\subsection*{2.3 Database Structure Evidence}
+
+Output 1 was produced by running the query below on the information\_schema of the smartqueue database. It lists every created table with its number of columns, primary key, number of foreign keys, UNIQUE and CHECK constraints and storage engine. Output 2 shows the columns of the appointments table as an example of the column-level structure.
+
+\needspace{4\baselineskip}
+\textbf{Output 1: tables of the smartqueue database (query on information\_schema)}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+SELECT t.TABLE_NAME,
+       (SELECT COUNT(*) FROM information_schema.COLUMNS c
+         WHERE c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME) AS columns_,
+       (SELECT GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION)
+          FROM information_schema.KEY_COLUMN_USAGE k
+         WHERE k.TABLE_SCHEMA = t.TABLE_SCHEMA AND k.TABLE_NAME = t.TABLE_NAME
+           AND k.CONSTRAINT_NAME = 'PRIMARY') AS primary_key,
+       (SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS r
+         WHERE r.CONSTRAINT_SCHEMA = t.TABLE_SCHEMA AND r.TABLE_NAME = t.TABLE_NAME) AS foreign_keys,
+       (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS u
+         WHERE u.TABLE_SCHEMA = t.TABLE_SCHEMA AND u.TABLE_NAME = t.TABLE_NAME
+           AND u.CONSTRAINT_TYPE = 'UNIQUE') AS unique_keys,
+       (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS u
+         WHERE u.TABLE_SCHEMA = t.TABLE_SCHEMA AND u.TABLE_NAME = t.TABLE_NAME
+           AND u.CONSTRAINT_TYPE = 'CHECK') AS checks,
+       t.ENGINE
+FROM information_schema.TABLES t
+WHERE t.TABLE_SCHEMA = 'smartqueue'
+ORDER BY t.TABLE_NAME;
++--------------------+----------+------------------------+--------------+-------------+--------+--------+
+| TABLE_NAME         | columns_ | primary_key            | foreign_keys | unique_keys | checks | ENGINE |
++--------------------+----------+------------------------+--------------+-------------+--------+--------+
+| appointments       | 11       | appointment_id         | 3            | 0           | 2      | InnoDB |
+| business_hours     | 6        | business_hours_id      | 1            | 1           | 2      | InnoDB |
+| business_owners    | 7        | owner_id               | 1            | 2           | 0      | InnoDB |
+| businesses         | 10       | business_id            | 1            | 0           | 0      | InnoDB |
+| employee_schedules | 5        | schedule_id            | 1            | 1           | 2      | InnoDB |
+| employee_services  | 3        | employee_id,service_id | 2            | 0           | 0      | InnoDB |
+| employee_time_off  | 7        | time_off_id            | 1            | 1           | 1      | InnoDB |
+| employees          | 6        | employee_id            | 2            | 1           | 0      | InnoDB |
+| queue_entries      | 9        | entry_id               | 3            | 1           | 1      | InnoDB |
+| queues             | 8        | queue_id               | 2            | 0           | 2      | InnoDB |
+| reviews            | 8        | review_id              | 1            | 1           | 1      | InnoDB |
+| service_categories | 4        | category_id            | 1            | 1           | 0      | InnoDB |
+| services           | 9        | service_id             | 2            | 1           | 2      | InnoDB |
+| users              | 8        | user_id                | 0            | 1           | 0      | InnoDB |
++--------------------+----------+------------------------+--------------+-------------+--------+--------+
+14 rows in set
+\end{verbatim}
+\endgroup
+
+In total the database has 14 InnoDB tables with 21 foreign keys (10 CASCADE, 8 RESTRICT, 3 SET NULL), 11 UNIQUE constraints and 13 CHECK constraints. employee\_services is the only table with a composite primary key.
+
+\needspace{4\baselineskip}
+\textbf{Output 2: columns of the appointments table}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+SELECT COLUMN_NAME AS Field, COLUMN_TYPE AS Type, IS_NULLABLE AS `Null`,
+       COLUMN_KEY AS `Key`, COLUMN_DEFAULT AS `Default`
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = 'smartqueue' AND TABLE_NAME = 'appointments'
+ORDER BY ORDINAL_POSITION;
++------------------+-----------------------------------------------------+------+-----+-------------------+
+| Field            | Type                                                | Null | Key | Default           |
++------------------+-----------------------------------------------------+------+-----+-------------------+
+| appointment_id   | int                                                 | NO   | PRI | NULL              |
+| customer_id      | int                                                 | NO   | MUL | NULL              |
+| employee_id      | int                                                 | NO   | MUL | NULL              |
+| service_id       | int                                                 | NO   | MUL | NULL              |
+| appointment_date | date                                                | NO   |     | NULL              |
+| start_time       | time                                                | NO   |     | NULL              |
+| end_time         | time                                                | NO   |     | NULL              |
+| booked_price     | decimal(10,2)                                       | NO   |     | NULL              |
+| status           | enum('confirmed','completed','no_show','cancelled') | NO   |     | confirmed         |
+| created_at       | datetime                                            | NO   |     | CURRENT_TIMESTAMP |
+| updated_at       | datetime                                            | NO   |     | CURRENT_TIMESTAMP |
++------------------+-----------------------------------------------------+------+-----+-------------------+
+11 rows in set
+\end{verbatim}
+\endgroup
+
+\needspace{8\baselineskip}\subsection*{2.4 Changes from Milestone 2}
+
+No significant changes. sql/schema.sql implements the 14 tables of the Milestone 2 relational schema (Figure 2 of the Milestone 2 report) with the same columns, data types, keys, referential actions and CHECK constraints, so the ER diagram and relational schema of Milestone 2 are still valid.
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Affected table /\allowbreak{} component} & \textbf{Previous design} & \textbf{Implemented design} & \textbf{Reason for change} \\ \hline
+\endhead
+All 14 tables & Milestone 2 relational schema & Implemented as designed & No change was needed \\ \hline
+\end{longtable}
+
+\section*{3. Keys, Relationships, and Integrity Constraints [15 Points]}
+
+\needspace{8\baselineskip}\subsection*{3.1 Implemented Keys and Relationships}
+
+\textcolor{guidegray}{\textit{Document the implemented primary and foreign keys, including composite keys and junction tables where applicable. Explain how the implemented relationships preserve the intended cardinalities.}}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Table} & \textbf{Key /\allowbreak{} column(s)} & \textbf{Key type} & \textbf{Referenced table /\allowbreak{} column} \\ \hline
+\endhead
+users & user\_\allowbreak{}id & PK (AUTO\_\allowbreak{}INCREMENT) & - \\ \hline
+users & email & UNIQUE (alternate key) & - \\ \hline
+business\_\allowbreak{}owners & owner\_\allowbreak{}id & PK (AUTO\_\allowbreak{}INCREMENT) & - \\ \hline
+business\_\allowbreak{}owners & user\_\allowbreak{}id & FK, UNIQUE & users(user\_\allowbreak{}id) \\ \hline
+business\_\allowbreak{}owners & tax\_\allowbreak{}number & UNIQUE & - \\ \hline
+businesses & business\_\allowbreak{}id & PK (AUTO\_\allowbreak{}INCREMENT) & - \\ \hline
+businesses & owner\_\allowbreak{}id & FK & business\_\allowbreak{}owners(owner\_\allowbreak{}id) \\ \hline
+business\_\allowbreak{}hours & business\_\allowbreak{}hours\_\allowbreak{}id & PK (AUTO\_\allowbreak{}INCREMENT) & - \\ \hline
+business\_\allowbreak{}hours & business\_\allowbreak{}id, day\_\allowbreak{}of\_\allowbreak{}week & UNIQUE (composite) & - \\ \hline
+business\_\allowbreak{}hours & business\_\allowbreak{}id & FK & businesses(business\_\allowbreak{}id) \\ \hline
+ &  &  &  \\ \hline
+ &  &  &  \\ \hline
+\end{longtable}
+
+\textbf{users, business\_owners, businesses and business\_hours (Hüseyin Teke).} A user with the role owner has exactly one business\_owners row: the foreign key business\_owners.user\_id is also UNIQUE, which turns the relationship into 1:1. One owner can have many businesses (1:N) because businesses.owner\_id is a plain NOT NULL foreign key. Every business has exactly seven business\_hours rows, one per weekday. The composite UNIQUE key (business\_id, day\_of\_week) together with the CHECK on day\_of\_week (0 to 6) allows at most seven rows, and the application inserts all seven in the same transaction as the business (Section 7.2), so a business never exists with missing days. The role specialization of users (admin, owner, employee, customer) is stored in users.role; only owners and employees have an extra profile table.
+
+\needspace{8\baselineskip}\subsection*{3.2 Integrity Constraints and Business Rules}
+
+\textcolor{guidegray}{\textit{Describe the implemented constraints and the business rules they enforce, including NOT NULL, UNIQUE, CHECK and referential actions where applicable. Refer to the SQL in Section 2 rather than repeating it.}}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.306\linewidth}|>{\raggedright\arraybackslash}p{0.306\linewidth}|>{\raggedright\arraybackslash}p{0.306\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Table /\allowbreak{} column} & \textbf{Constraint} & \textbf{Purpose /\allowbreak{} business rule} \\ \hline
+\endhead
+users.email & NOT NULL, UNIQUE (uq\_\allowbreak{}users\_\allowbreak{}email) & An e-mail address can be registered only once; it is the login name (FR-01, FR-02). \\ \hline
+users.password\_\allowbreak{}hash & NOT NULL & Only the salted Werkzeug hash is stored, never the password (NFR-01). \\ \hline
+users.role & ENUM, NOT NULL DEFAULT 'customer' & Only the four roles exist; a new account is a customer unless the owner role is chosen. \\ \hline
+users.is\_\allowbreak{}active & NOT NULL DEFAULT TRUE & Deactivated and deleted accounts keep their row for appointment and queue history (FR-03, FR-07). \\ \hline
+business\_\allowbreak{}owners.user\_\allowbreak{}id & UNIQUE, FK ON DELETE RESTRICT & One owner profile per user; a user who has an owner profile cannot be deleted. \\ \hline
+business\_\allowbreak{}owners.tax\_\allowbreak{}number & UNIQUE (NULL allowed) & Two owners cannot use the same tax number. \\ \hline
+business\_\allowbreak{}owners.is\_\allowbreak{}verified & NOT NULL DEFAULT FALSE & New owners wait for admin verification (FR-07). \\ \hline
+businesses.owner\_\allowbreak{}id & NOT NULL, FK ON DELETE RESTRICT & Every business has an owner; an owner with businesses cannot be removed. \\ \hline
+businesses.category & ENUM, NOT NULL & Only the six supported business types can be stored. \\ \hline
+businesses.name, city, address & NOT NULL & These fields are required for search and the business page (FR-06). \\ \hline
+business\_\allowbreak{}hours (business\_\allowbreak{}id, day\_\allowbreak{}of\_\allowbreak{}week) & UNIQUE (uq\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}day) & At most one row per business and day. \\ \hline
+business\_\allowbreak{}hours.day\_\allowbreak{}of\_\allowbreak{}week & CHECK chk\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}day & Only 0 (Monday) to 6 (Sunday). \\ \hline
+business\_\allowbreak{}hours.open\_\allowbreak{}time, close\_\allowbreak{}time & CHECK chk\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}times & An open day needs both times and the closing time must be later than the opening time. \\ \hline
+business\_\allowbreak{}hours.business\_\allowbreak{}id & FK ON DELETE CASCADE & The opening hours are removed together with their business. \\ \hline
+ &  &  \\ \hline
+ &  &  \\ \hline
+\end{longtable}
+
+\needspace{8\baselineskip}\subsection*{3.3 Integrity Constraint Verification}
+
+\textcolor{guidegray}{\textit{Provide representative verification examples for important constraints. Show the SQL operation, expected behavior and actual result, with supporting output. Use test data and avoid leaving invalid or unwanted records.}}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Constraint /\allowbreak{} test} & \textbf{SQL operation or reference} & \textbf{Expected result} & \textbf{Actual result /\allowbreak{} evidence} \\ \hline
+\endhead
+users.email UNIQUE & INSERT a user with an existing e-mail (Test 1) & Insertion rejected & Error 1062, duplicate entry for uq\_\allowbreak{}users\_\allowbreak{}email \\ \hline
+business\_\allowbreak{}owners.user\_\allowbreak{}id FK & INSERT an owner with user\_\allowbreak{}id 999999 (Test 2) & Insertion rejected & Error 1216, foreign key constraint fails \\ \hline
+business\_\allowbreak{}owners ON DELETE RESTRICT & DELETE an owner who has a business (Test 3) & Deletion rejected & Error 1217, parent row cannot be deleted \\ \hline
+businesses.category ENUM & INSERT with category 'restaurant' (Test 4) & Insertion rejected & Error 1265, data truncated for category (strict mode) \\ \hline
+business\_\allowbreak{}hours UNIQUE day & INSERT a second Monday row (Test 5) & Insertion rejected & Error 1062, duplicate entry for uq\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}day \\ \hline
+chk\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}day & INSERT with day\_\allowbreak{}of\_\allowbreak{}week = 7 (Test 6) & Insertion rejected & Error 3819, check constraint violated \\ \hline
+chk\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}times & UPDATE an open day to 18:00 to 09:00 (Test 7) & Update rejected & Error 3819, check constraint violated \\ \hline
+business\_\allowbreak{}hours ON DELETE CASCADE & DELETE a new business that has 7 hour rows (Test 8) & Hour rows deleted with the business & 7 rows before, 0 rows after the DELETE \\ \hline
+ &  &  &  \\ \hline
+ &  &  &  \\ \hline
+\end{longtable}
+
+\textbf{Evidence for users, business\_owners, businesses and business\_hours (Hüseyin Teke).} The tests were run as the application user smartqueue\_app on the populated database. Each test was run inside a transaction that was rolled back, so no test row was left in the database. The MySQL output of each statement is shown below.
+
+\needspace{4\baselineskip}
+\textbf{Figure 1: constraint tests and MySQL responses}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+-- Test 1
+mysql> INSERT INTO users (full_name, email, password_hash) VALUES ('Test User', 'customer1@beebooking.test', 'x');
+ERROR 1062 (23000): Duplicate entry 'customer1@beebooking.test' for key 'users.uq_users_email'
+
+-- Test 2
+mysql> INSERT INTO business_owners (user_id, company_title) VALUES (999999, 'Test Ltd.');
+ERROR 1216 (23000): Cannot add or update a child row: a foreign key constraint fails
+
+-- Test 3
+mysql> DELETE FROM business_owners WHERE owner_id = 1;
+ERROR 1217 (23000): Cannot delete or update a parent row: a foreign key constraint fails
+
+-- Test 4
+mysql> INSERT INTO businesses (owner_id, name, category, city, address) VALUES (1, 'Test', 'restaurant', 'Ankara', 'Test Sokak 1');
+ERROR 1265 (01000): Data truncated for column 'category' at row 1
+
+-- Test 5
+mysql> INSERT INTO business_hours (business_id, day_of_week, is_closed) VALUES (1, 0, TRUE);
+ERROR 1062 (23000): Duplicate entry '1-0' for key 'business_hours.uq_business_hours_day'
+
+-- Test 6
+mysql> INSERT INTO business_hours (business_id, day_of_week, is_closed) VALUES (1, 7, TRUE);
+ERROR 3819 (HY000): Check constraint 'chk_business_hours_day' is violated.
+
+-- Test 7
+mysql> UPDATE business_hours SET open_time = '18:00', close_time = '09:00', is_closed = FALSE WHERE business_id = 1 AND day_of_week = 1;
+ERROR 3819 (HY000): Check constraint 'chk_business_hours_times' is violated.
+
+-- Test 8
+mysql> INSERT INTO businesses (owner_id, name, category, city, address)
+    ->   VALUES (1, 'Cascade Test', 'other', 'Ankara', 'Test Sokak 1');
+mysql> -- 7 INSERT INTO business_hours ... rows for the new business
+mysql> SELECT COUNT(*) FROM business_hours WHERE business_id = @new_id;   -- 7
+mysql> DELETE FROM businesses WHERE business_id = @new_id;
+mysql> SELECT COUNT(*) FROM business_hours WHERE business_id = @new_id;   -- 0
+mysql> ROLLBACK;
+\end{verbatim}
+\endgroup
+
+\section*{4. Data Population and Consistency [10 Points]}
+
+\needspace{8\baselineskip}\subsection*{4.1 Data Sources and Population Methods}
+
+\textcolor{guidegray}{\textit{For every table, report the actual data source or generation method and row count. Include public dataset links where applicable. Explain significant differences from the M2 plan.}}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Table} & \textbf{Source /\allowbreak{} generation method} & \textbf{Planned rows (M2)} & \textbf{Inserted rows (M3)} \\ \hline
+\endhead
+users & Python Faker (tr\_\allowbreak{}TR) for Turkish names and phone numbers; unique test e-mails; passwords hashed with Werkzeug & 600 & 1941 \\ \hline
+business\_\allowbreak{}owners & Faker company names and unique 10-digit tax numbers; 66 verified, 14 waiting for verification & 30 & 80 \\ \hline
+businesses & Real places from OpenStreetMap (Overpass API, ODbL): name, address, phone. Owner, description and status are generated & 30 & 120 \\ \hline
+business\_\allowbreak{}hours & OpenStreetMap opening\_\allowbreak{}hours where it can be read; otherwise typical hours for the business type & 210 & 840 \\ \hline
+ &  &  &  \\ \hline
+ &  &  &  \\ \hline
+\end{longtable}
+
+\textbf{users, business\_owners, businesses and business\_hours (Hüseyin Teke).} users has 1,941 rows: 1 admin, 80 owners, 360 employees and 1,500 customers, 10 of them generated as deleted (anonymized) accounts. The data set is larger than planned in M2 (about 600 users and 30 businesses). We increased it so that search, the statistics pages and the complex queries run on a realistic amount of data, and so that the performance requirement NFR-04 (a few thousand records) can be checked; the sizes are constants at the top of faker\_worker.py. The other change from the M2 plan is the source of businesses and business\_hours. M2 planned generated names such as "Kuaför Ayşe". In M3 we used real businesses from OpenStreetMap instead, so names, addresses and phone numbers look like real data. The script Dataset\_insert/osm\_fetch.py downloaded 3,980 hairdressers, barbers, beauty centers, repair shops, car services, tailors and photographers in the six project cities through the public Overpass API (\url{https://overpass-api.de}) and saved them to Dataset\_insert/data/osm\_businesses.json. The seed script selects 120 of them, 20 per category, spread over the six cities (Ankara 27, İstanbul 27, Antalya 24, Bursa 17, İzmir 17, Eskişehir 8; Eskişehir has the fewest places in OpenStreetMap). Data © OpenStreetMap contributors, available under the Open Database License (\url{https://www.openstreetmap.org/copyright}). Users, appointments, reviews and queue data are still generated with Faker, because real personal data cannot be used. The reviews and ratings of the real businesses are therefore not real.
+
+\needspace{8\baselineskip}\subsection*{4.2 Data Population Implementation}
+
+\textcolor{guidegray}{\textit{Explain how data was inserted or imported. Include representative INSERT statements, scripts or import commands and their source file paths.}}
+
+\textbf{Population framework and users, business\_owners, businesses and business\_hours (Hüseyin Teke).} All tables are filled by one Python script, Dataset\_insert/faker\_worker.py. It connects with mysql-connector-python using the settings in .env, deletes the old rows with \texttt{--reset} (child tables first) and then calls one seed function per table in foreign key order. Every member wrote the functions of their own tables. All INSERT statements are parameterized; larger tables use executemany. The script runs in a single transaction and commits only at the end, so a failed run leaves the database unchanged. The real business data is downloaded once with osm\_fetch.py and kept in the repository, so seeding works offline and gives the same businesses on every machine.
+
+\needspace{4\baselineskip}
+\textbf{Commands (run from the project root)}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+mysql -u smartqueue_app -p smartqueue < sql/schema.sql   # create the 14 tables
+python -m Dataset_insert.osm_fetch                      # optional: download OSM data again
+python -m Dataset_insert.faker_worker --reset           # fill all tables
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{Overpass query built by Dataset\_insert/osm\_fetch.py (one query per city)}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+[out:json][timeout:120];
+area["name"="Ankara"]["admin_level"="4"]["boundary"="administrative"]->.a;
+(
+  nwr["shop"="hairdresser"]["name"](area.a);
+  nwr["shop"="beauty"]["name"](area.a);
+  nwr["craft"="electronics_repair"]["name"](area.a);
+  nwr["shop"="mobile_phone"]["repair"]["name"](area.a);
+  nwr["shop"="car_repair"]["name"](area.a);
+  nwr["craft"~"^(tailor|photographer)$"]["name"](area.a);
+);
+out center tags;
+\end{verbatim}
+\endgroup
+
+Each OpenStreetMap place is mapped to one value of businesses.category. For example shop=hairdresser becomes barber when the place is tagged as a barber or its name contains "berber", and hair\_salon otherwise. Values such as "Mo-Sa 09:00-20:00; Su off" in the opening\_hours tag are converted to seven business\_hours rows; values the parser does not support (24/7, overnight hours, holidays) fall back to the typical hours of the business type.
+
+\needspace{4\baselineskip}
+\textbf{Dataset\_insert/faker\_worker.py: businesses and business\_hours}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+sql = ('INSERT INTO businesses (owner_id, name, category, city, address, phone, description, is_active, created_at) '
+       'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)')
+...
+for owner, (btype, city, name, address, phone, osm_hours) in zip(slots, rows):
+    description = f'{prefix} hizmetleri, {city}.' if random.random() < 0.7 else None
+    active = random.random() > 0.07                      # about 2 inactive businesses
+    created = min(owner['created'] + timedelta(days=random.randint(1, 30)), latest_start)
+    bid = insert_one(cur, sql, (owner['id'], name, btype, city, address, phone, description, active, created))
+...
+# business_hours: exactly 7 rows per business, inserted with executemany
+sql = ('INSERT INTO business_hours (business_id, day_of_week, open_time, close_time, is_closed) '
+       'VALUES (%s, %s, %s, %s, %s)')
+insert_many(cur, sql, rows)
+\end{verbatim}
+\endgroup
+
+\textcolor{guidegray}{\textit{[Insert explanation and code examples here]}}
+
+\needspace{8\baselineskip}\subsection*{4.3 Data Consistency and Evidence}
+
+\textcolor{guidegray}{\textit{Explain how the populated data preserves relationships and constraints and supports realistic application scenarios. Include representative sample records, related-record query outputs or screenshots demonstrating consistency.}}
+
+\textbf{users, business\_owners, businesses and business\_hours (Hüseyin Teke).} Output 3 joins the four tables: every business is linked to its owner profile and to the owner's user row, and has seven opening-hour rows. Output 4 shows the seven hour rows of the first business; a closed day has NULL times, as required by chk\_business\_hours\_times. Output 5 runs four consistency checks that must all return 0: every business has exactly seven day rows, every business\_owners row belongs to a user with the role owner, no business belongs to an owner who is still waiting for verification, and no deleted account is active. Output 6 shows the distribution of roles.
+
+\needspace{4\baselineskip}
+\textbf{Output 3: businesses with their owner and number of open days}
+\nopagebreak
+
+\begingroup\fontsize{6.0}{6.9}\selectfont
+\begin{verbatim}
+SELECT b.business_id, b.name, b.city, b.owner_id, o.is_verified,
+       SUM(h.is_closed = FALSE) AS open_days
+FROM businesses b
+JOIN business_owners o ON o.owner_id = b.owner_id
+JOIN users u           ON u.user_id = o.user_id
+JOIN business_hours h  ON h.business_id = b.business_id
+GROUP BY b.business_id, b.name, b.city, b.owner_id, o.is_verified
+ORDER BY b.business_id LIMIT 5;
++-------------+----------------------------------------------------+----------+----------+-------------+-----------+
+| business_id | name                                               | city     | owner_id | is_verified | open_days |
++-------------+----------------------------------------------------+----------+----------+-------------+-----------+
+| 1           | Stüdyo Nakkaş                                      | İstanbul | 1        | 1           | 5         |
+| 2           | İstanbul Hatırası Fotoğraf Merkezi                 | İstanbul | 2        | 1           | 6         |
+| 3           | İzmir Düğün Fotoğrafçısı - Volkan Aktoprak - VAWED | İzmir    | 3        | 1           | 7         |
+| 4           | Necmi Elektronik Yetkili Teknik Servis             | Antalya  | 5        | 1           | 7         |
+| 5           | gamze baran elegant                                | Antalya  | 6        | 1           | 5         |
++-------------+----------------------------------------------------+----------+----------+-------------+-----------+
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{Output 4: business\_hours of business 1 (Stüdyo Nakkaş)}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
++-------------+-----------+------------+-----------+
+| day_of_week | open_time | close_time | is_closed |
++-------------+-----------+------------+-----------+
+| 0 (Mon)     | 17:00     | 20:00      | 0         |
+| 1 (Tue)     | 17:00     | 20:00      | 0         |
+| 2 (Wed)     | 17:00     | 20:00      | 0         |
+| 3 (Thu)     | 17:00     | 20:00      | 0         |
+| 4 (Fri)     | 17:00     | 20:00      | 0         |
+| 5 (Sat)     | NULL      | NULL       | 1         |
+| 6 (Sun)     | NULL      | NULL       | 1         |
++-------------+-----------+------------+-----------+
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{Output 5: consistency checks (all values must be 0)}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+SELECT
+ (SELECT COUNT(*) FROM businesses b WHERE (SELECT COUNT(*) FROM business_hours h
+   WHERE h.business_id = b.business_id) <> 7) AS businesses_without_7_days,
+ (SELECT COUNT(*) FROM business_owners o JOIN users u ON u.user_id = o.user_id
+   WHERE u.role <> 'owner') AS owner_rows_with_other_role,
+ (SELECT COUNT(*) FROM businesses b JOIN business_owners o ON o.owner_id = b.owner_id
+   WHERE o.is_verified = FALSE) AS businesses_of_unverified_owners,
+ (SELECT COUNT(*) FROM users WHERE email LIKE '%@example.invalid' AND is_active) AS deleted_but_active;
++---------------------------+----------------------------+---------------------------------+--------------------+
+| businesses_without_7_days | owner_rows_with_other_role | businesses_of_unverified_owners | deleted_but_active |
++---------------------------+----------------------------+---------------------------------+--------------------+
+| 0                         | 0                          | 0                               | 0                  |
++---------------------------+----------------------------+---------------------------------+--------------------+
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{Output 6: users per role}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+SELECT role, COUNT(*) AS users, SUM(is_active) AS active FROM users GROUP BY role ORDER BY role;
++----------+-------+--------+
+| role     | users | active |
++----------+-------+--------+
+| admin    | 1     | 1      |
+| owner    | 80    | 80     |
+| employee | 360   | 360    |
+| customer | 1500  | 1490   |
++----------+-------+--------+
+\end{verbatim}
+\endgroup
+
+\textcolor{guidegray}{\textit{[Insert sample data and consistency evidence here]}}
+
+\section*{5. Flask Application Structure and Configuration [10 Points]}
+
+\needspace{8\baselineskip}\subsection*{5.1 Implemented Technology Stack}
+
+The application uses only the technologies below. SQLite and ORM libraries are not used; every database operation is a raw SQL statement sent through mysql-connector-python.
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.466\linewidth}|>{\raggedright\arraybackslash}p{0.466\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Component} & \textbf{Technology /\allowbreak{} library used} \\ \hline
+\endhead
+Back-end framework & Python 3.14, Flask 3.1 (blueprints, sessions) \\ \hline
+Relational DBMS & MySQL 8.0.46 (InnoDB, utf8mb4\_\allowbreak{}turkish\_\allowbreak{}ci) \\ \hline
+Database driver & mysql-connector-python 26.10 (raw SQL, no ORM) \\ \hline
+Front-end technologies & HTML, Bootstrap 5.3 (CDN), small inline JavaScript for confirmation dialogs \\ \hline
+Template engine (if used at this stage) & Jinja2 3.1 \\ \hline
+Additional libraries & Werkzeug (password hashing), python-dotenv (.env settings), Faker (sample data), OpenStreetMap Overpass API (business data) \\ \hline
+\end{longtable}
+
+\needspace{8\baselineskip}\subsection*{5.2 Flask Project Structure}
+
+The repository follows the Flask application factory pattern. Each feature area is a blueprint in its own module, and each module has its templates in a folder with the same name. SQL files that are run directly in MySQL are kept in sql/.
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+SmartQueueApointmentPlatform/
+    run.py                  starts the app (flask run or python run.py)
+    config.py               reads the settings from .env
+    requirements.txt        Python packages
+    setup.ps1               one-time local setup on Windows (venv, packages, .env)
+    .env.example            template of the settings, without real secrets
+    app/
+        __init__.py         create_app(): configuration, blueprints, login check
+        db.py               MySQL connection per request, query() and execute() helpers
+        auth.py             register, login, logout, login_required, roles_required (FR-01, FR-02)
+        main.py             home page and /health database check
+        users.py            user list, profile, edit, account deletion (FR-03, FR-07)
+        businesses.py       search, business page, CRUD, opening hours, Q-01 (FR-04 to FR-06)
+        admin.py            statistics (Q-02), owner verification, activation, roles (FR-07)
+        services.py         service catalog (Efe)
+        employees.py, employee_reports.py   employees and schedules (Daniel)
+        appointments.py     appointments and reviews (Yunus)
+        queues.py           virtual queues (Kerem)
+        templates/          Jinja2 templates: base.html and one folder per blueprint
+    sql/
+        create_database.sql database and application user (run once as root)
+        schema.sql          the 14 tables
+        crud/               CRUD statements per table
+        queries/            complex queries Q-01 to Q-11
+    Dataset_insert/
+        faker_worker.py     fills all tables with sample data
+        osm_fetch.py        downloads business data from OpenStreetMap
+        data/osm_businesses.json
+    docs/                   milestone reports and ER diagrams
+\end{verbatim}
+\endgroup
+
+\needspace{8\baselineskip}\subsection*{5.3 Application Configuration}
+
+\textcolor{guidegray}{\textit{Explain how the Flask application is configured and started, including relevant dependencies and initialization code. Do not disclose passwords, secret keys or other credentials.}}
+
+Settings are read from a .env file in the project root, which is listed in .gitignore and never committed. .env.example shows the keys without real values. config.py loads the file with python-dotenv, and create\_app() in app/\_\_init\_\_.py builds the application: it loads the configuration, registers the database teardown, loads the logged-in user before every request and registers the blueprints.
+
+\needspace{4\baselineskip}
+\textbf{.env keys (values are not shown)}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+FLASK_APP=run.py
+FLASK_DEBUG=1
+SECRET_KEY=...
+DB_HOST=localhost
+DB_PORT=3306
+DB_NAME=smartqueue
+DB_USER=smartqueue_app
+DB_PASSWORD=...
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{config.py}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+class Config:
+    SECRET_KEY = os.environ.get("SECRET_KEY")
+    DB_HOST = os.environ.get("DB_HOST", "localhost")
+    DB_PORT = int(os.environ.get("DB_PORT", 3306))
+    DB_NAME = os.environ.get("DB_NAME")
+    DB_USER = os.environ.get("DB_USER")
+    DB_PASSWORD = os.environ.get("DB_PASSWORD")
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{app/\_\_init\_\_.py (shortened: the other blueprints are registered the same way)}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+def create_app():
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    if not app.config.get("SECRET_KEY"):          # development fallback
+        app.config["SECRET_KEY"] = secrets.token_hex(32)
+
+    from app import db
+    db.init_app(app)                              # closes the connection after each request
+
+    from app.auth import bp as auth_bp, load_logged_in_user
+    app.register_blueprint(auth_bp)
+    app.before_request(load_logged_in_user)       # g.user for every request
+
+    from app.businesses import bp as businesses_bp
+    app.register_blueprint(businesses_bp)
+    ...
+    return app
+\end{verbatim}
+\endgroup
+
+The application is started with the commands below. setup.ps1 creates the virtual environment, installs requirements.txt and creates .env with a random SECRET\_KEY.
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+.\setup.ps1
+.\.venv\Scripts\Activate.ps1
+flask run      # http://127.0.0.1:5000
+\end{verbatim}
+\endgroup
+
+\section*{6. Database Connectivity and Raw SQL Integration [15 Points]}
+
+\needspace{8\baselineskip}\subsection*{6.1 Database Connection Implementation}
+
+The driver is mysql-connector-python. app/db.py opens one connection per request and stores it in flask.g, so all queries of a request use the same connection. The connection is closed after the request by the teardown function registered in create\_app(). autocommit is off: execute() commits after a successful statement and rolls back on an error, and routes that write to several tables use the cursor directly and commit once (for example registration and business creation). All values are passed as parameters (\%s), never formatted into the SQL string (NFR-02). The connection settings come from .env; no password is in the code.
+
+\needspace{4\baselineskip}
+\textbf{app/db.py}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+import mysql.connector
+from flask import current_app, g
+
+
+def get_db():
+    """One MySQL connection per request, stored in flask.g."""
+    if "db" not in g:
+        cfg = current_app.config
+        g.db = mysql.connector.connect(
+            host=cfg["DB_HOST"], port=cfg["DB_PORT"], database=cfg["DB_NAME"],
+            user=cfg["DB_USER"], password=cfg["DB_PASSWORD"],
+            charset="utf8mb4", autocommit=False)
+    return g.db
+
+
+def close_db(e=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def query(sql, params=None, one=False):
+    """Run a SELECT and return rows as dicts (or one dict / None)."""
+    cursor = get_db().cursor(dictionary=True)
+    try:
+        cursor.execute(sql, params)
+        rows = cursor.fetchall()
+    finally:
+        cursor.close()
+    if one:
+        return rows[0] if rows else None
+    return rows
+
+
+def execute(sql, params=None):
+    """Run INSERT / UPDATE / DELETE, commit and return lastrowid."""
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute(sql, params)
+        db.commit()
+        return cursor.lastrowid
+    except mysql.connector.Error:
+        db.rollback()
+        raise
+    finally:
+        cursor.close()
+
+
+def init_app(app):
+    app.teardown_appcontext(close_db)
+\end{verbatim}
+\endgroup
+
+\needspace{8\baselineskip}\subsection*{6.2 Raw SQL Query Implementation}
+
+\textcolor{guidegray}{\textit{Document representative SQL queries actually executed through Flask. Link them to the relevant requirements and source files. Include actual SQL and Flask execution snippets, explaining their purpose and results. Use parameterized queries for user-supplied values.}}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.178\linewidth}|>{\raggedright\arraybackslash}p{0.178\linewidth}|>{\raggedright\arraybackslash}p{0.178\linewidth}|>{\raggedright\arraybackslash}p{0.178\linewidth}|>{\raggedright\arraybackslash}p{0.178\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Query ID /\allowbreak{} purpose} & \textbf{Related FR ID(s)} & \textbf{Tables involved} & \textbf{SQL operation} & \textbf{Source file} \\ \hline
+\endhead
+Q-01: Top-rated businesses in a city and category & FR-06 & businesses, services, appointments, reviews & SELECT (JOIN, AVG, GROUP BY, HAVING) & app/\allowbreak{}businesses.py \\ \hline
+Q-02: Platform statistics & FR-07 & users, business\_\allowbreak{}owners, businesses, appointments & SELECT (subqueries, GROUP BY) & app/\allowbreak{}admin.py \\ \hline
+Register a customer or owner & FR-01 & users, business\_\allowbreak{}owners & INSERT (one transaction) & app/\allowbreak{}auth.py \\ \hline
+Log in & FR-02 & users & SELECT & app/\allowbreak{}auth.py \\ \hline
+Create a business with 7 opening-hour rows & FR-04, FR-05 & businesses, business\_\allowbreak{}hours & INSERT (one transaction) & app/\allowbreak{}businesses.py \\ \hline
+Update the hours of one day & FR-05 & business\_\allowbreak{}hours & UPDATE & app/\allowbreak{}businesses.py \\ \hline
+Delete a business (deactivate if it has history) & FR-04 & businesses, appointments, services, queues & SELECT EXISTS, DELETE /\allowbreak{} UPDATE & app/\allowbreak{}businesses.py \\ \hline
+Delete own account (anonymize) & FR-03 & users & UPDATE & app/\allowbreak{}users.py \\ \hline
+Verify an owner & FR-07 & business\_\allowbreak{}owners & UPDATE & app/\allowbreak{}admin.py \\ \hline
+ &  &  &  &  \\ \hline
+ &  &  &  &  \\ \hline
+\end{longtable}
+
+\textbf{Examples by Hüseyin Teke.} Q-01 is stored as a constant in app/businesses.py and executed with the city and category chosen by the user as parameters. It joins four tables, because a review is linked to a business only through its appointment and service. The same query is kept in sql/queries/q01\_top\_rated\_businesses.sql.
+
+\needspace{4\baselineskip}
+\textbf{Q-01 in app/businesses.py}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+_TOP_RATED_SQL = """
+SELECT b.business_id, b.name, b.city,
+       ROUND(AVG(r.rating), 2) AS avg_rating,
+       COUNT(r.review_id)      AS review_count
+FROM businesses b
+JOIN services s     ON s.business_id = b.business_id
+JOIN appointments a ON a.service_id  = s.service_id
+JOIN reviews r      ON r.appointment_id = a.appointment_id
+WHERE b.is_active = TRUE
+  AND b.city     = %s
+  AND b.category = %s
+GROUP BY b.business_id, b.name, b.city
+HAVING COUNT(r.review_id) >= 0
+ORDER BY avg_rating DESC, review_count DESC
+"""
+
+@bp.route("/top-rated")
+def top_rated():
+    """Q-01: top-rated businesses filtered by city and category (FR-06)."""
+    city     = request.args.get("city", "")
+    category = request.args.get("category", "")
+    results = []
+    if city and category:
+        results = query(_TOP_RATED_SQL, (city, category))
+    ...
+    return render_template("businesses/top_rated.html", results=results, ...)
+\end{verbatim}
+\endgroup
+
+Q-02 is split into three statements that are run one after another in the admin view: a summary row built with scalar subqueries, the number of users per role and the number of appointments per month by status.
+
+\needspace{4\baselineskip}
+\textbf{Q-02 in app/admin.py (summary part)}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+SELECT
+  (SELECT COUNT(*) FROM users)                                    AS total_users,
+  (SELECT COUNT(*) FROM users WHERE is_active = TRUE)             AS active_users,
+  (SELECT COUNT(*) FROM business_owners WHERE is_verified = TRUE) AS verified_owners,
+  (SELECT COUNT(*) FROM business_owners WHERE is_verified = FALSE) AS pending_owners,
+  (SELECT COUNT(*) FROM businesses WHERE is_active = TRUE)        AS active_businesses,
+  (SELECT COUNT(*) FROM appointments)                             AS total_appointments;
+
+SELECT DATE_FORMAT(appointment_date, '%Y-%m') AS month, COUNT(*) AS total,
+       SUM(status = 'completed') AS completed, SUM(status = 'confirmed') AS confirmed,
+       SUM(status = 'cancelled') AS cancelled, SUM(status = 'no_show')   AS no_show
+FROM appointments
+GROUP BY DATE_FORMAT(appointment_date, '%Y-%m')
+ORDER BY month;
+\end{verbatim}
+\endgroup
+
+Registration writes to two tables. Both INSERT statements run on the same cursor and are committed together, so an owner account never exists without its business\_owners row.
+
+\needspace{4\baselineskip}
+\textbf{FR-01 in app/auth.py}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+pw_hash = generate_password_hash(password)
+db = get_db()
+cur = db.cursor()
+try:
+    cur.execute(
+        "INSERT INTO users (full_name, email, password_hash, phone, role) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (full_name, email, pw_hash, phone, role))
+    user_id = cur.lastrowid
+    if role == "owner":
+        cur.execute(
+            "INSERT INTO business_owners (user_id, company_title, tax_number) "
+            "VALUES (%s, %s, %s)",
+            (user_id, company_title, tax_number))
+    db.commit()
+except Exception:
+    db.rollback()
+    raise
+finally:
+    cur.close()
+\end{verbatim}
+\endgroup
+
+\textcolor{guidegray}{\textit{[Insert SQL and Flask execution examples here]}}
+
+\needspace{8\baselineskip}\subsection*{6.3 Database Connectivity Verification}
+
+\textcolor{guidegray}{\textit{Demonstrate that your Flask application successfully connects to the relational database and executes raw SQL queries. Provide screenshots or application outputs showing that data is retrieved from or modified in the database through Flask. Examples of acceptable evidence include terminal output generated by the Flask application, JSON responses from Flask endpoints, or database records displayed on a web page.}}
+
+\textcolor{guidegray}{\textit{Briefly explain which query or database operation is being demonstrated and what the output shows. Screenshots of queries executed directly in the DBMS alone are not sufficient evidence of Flask integration.}}
+
+\textbf{Evidence by Hüseyin Teke.} The outputs below were produced by the Flask development server (flask run) connected to the populated smartqueue database. The requests were sent to \url{http://127.0.0.1:5055} and the responses are shown as returned by Flask.
+
+\needspace{4\baselineskip}
+\textbf{Output 7: GET /health runs SELECT VERSION() through app/db.py and returns JSON}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+{"mysql":"8.0.46","status":"ok"}
+\end{verbatim}
+\endgroup
+
+The response shows that Flask reached MySQL 8.0.46 with the settings from .env.
+
+\needspace{4\baselineskip}
+\textbf{Output 8: GET /businesses/top-rated?city=Ankara\&category=repair\_shop (Q-01), table on the page}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
++---+-----------------------------------------+--------+------------+---------+
+| # | Business                                | City   | Avg rating | Reviews |
++---+-----------------------------------------+--------+------------+---------+
+| 1 | MAS Elektrik Elektronik                 | Ankara | 4.33       | 18      |
+| 2 | Altunakar Bilgisayar                    | Ankara | 4.29       | 7       |
+| 3 | Prenses Bilgisayar Sistemleri Ltd. Şti. | Ankara | 4.20       | 15      |
+| 4 | Grup Teknik                             | Ankara | 4.08       | 12      |
+| 5 | Çetin Elektronik                        | Ankara | 4.00       | 11      |
+| 6 | Casper Yaşamkent                        | Ankara | 4.00       | 5       |
++---+-----------------------------------------+--------+------------+---------+
+\end{verbatim}
+\endgroup
+
+The page shows the result of Q-01 for the chosen city and category: the business, its average rating and the number of reviews, computed from the reviews, appointments and services tables.
+
+\needspace{4\baselineskip}
+\textbf{Output 9: GET /admin/ after logging in as the admin (Q-02), text of the page}
+\nopagebreak
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+Platform statistics
+Users 1941 | Active users 1931 | Verified owners 66 | Pending owners 14
+Active businesses 114 | Appointments 14059
+
++----------+-------+--------+
+| Role     | Users | Active |
++----------+-------+--------+
+| Customer | 1500  | 1490   |
+| Employee | 360   | 360    |
+| Owner    | 80    | 80     |
+| Admin    | 1     | 1      |
++----------+-------+--------+
+
++---------+-------+-----------+-----------+-----------+---------+
+| Month   | Total | Completed | Confirmed | Cancelled | No-show |
++---------+-------+-----------+-----------+-----------+---------+
+| 2026-06 | 1306  | 965       | 0         | 195       | 146     |
+| 2026-07 | 2181  | 1641      | 0         | 317       | 223     |
+| 2026-08 | 2177  | 1624      | 0         | 348       | 205     |
+| 2026-09 | 2136  | 1597      | 0         | 356       | 183     |
+| 2026-10 | 2120  | 1572      | 0         | 311       | 237     |
+| 2026-11 | 2074  | 1559      | 0         | 314       | 201     |
+| 2026-12 | 2065  | 506       | 1411      | 92        | 56      |
++---------+-------+-----------+-----------+-----------+---------+
+\end{verbatim}
+\endgroup
+
+The numbers match the row counts in Section 4.1: 1,941 users, of which the 10 deleted customers are inactive, 66 of 80 owners verified and 14,059 appointments.
+
+\needspace{4\baselineskip}
+\textbf{Output 10: registration and login through Flask (FR-01, FR-02) and the new row in MySQL}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+POST /auth/register  (customer, demo.customer@example.com)  ->  redirected to /auth/login
+POST /auth/login     (same e-mail and password)             ->  redirected to /
+GET  /admin/         (logged in as this customer)           ->  403 Forbidden
+
+mysql> SELECT user_id, full_name, email, role, is_active, LEFT(password_hash, 20)
+    ->   FROM users WHERE email = 'demo.customer@example.com';
+1945 | Deneme Musteri | demo.customer@example.com | customer | 1 | scrypt:32768:8:1$L1f
+\end{verbatim}
+\endgroup
+
+The INSERT made by the register route is visible in MySQL, and the password is stored only as a scrypt hash generated by Werkzeug. The test account was deleted after the check.
+
+\textcolor{guidegray}{\textit{[Insert screenshots or application outputs with brief explanations here.]}}\textcolor{guidegray}{\textit{]}}
+
+\section*{7. Flask Routes and Application Endpoints [20 Points]}
+
+\needspace{8\baselineskip}\subsection*{7.1 Implemented Routes and Endpoints}
+
+\textcolor{guidegray}{\textit{List the main routes and corresponding view functions, including their current implementation status. Connect each route to relevant M1 requirements and database operations.}}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.146\linewidth}|>{\raggedright\arraybackslash}p{0.146\linewidth}|>{\raggedright\arraybackslash}p{0.146\linewidth}|>{\raggedright\arraybackslash}p{0.146\linewidth}|>{\raggedright\arraybackslash}p{0.146\linewidth}|>{\raggedright\arraybackslash}p{0.146\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Route} & \textbf{HTTP method} & \textbf{View function} & \textbf{FR ID(s)} & \textbf{DB operation} & \textbf{Status} \\ \hline
+\endhead
+/\allowbreak{}auth/\allowbreak{}register & GET, POST & register() & FR-01 & SELECT, INSERT & Implemented \\ \hline
+/\allowbreak{}auth/\allowbreak{}login & GET, POST & login() & FR-02 & SELECT & Implemented \\ \hline
+/\allowbreak{}auth/\allowbreak{}logout & POST & logout() & FR-02 & - & Implemented \\ \hline
+/\allowbreak{}users/\allowbreak{}\textless{}id\textgreater{} & GET & users.detail() & FR-03 & SELECT & Implemented \\ \hline
+/\allowbreak{}users/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}edit & GET, POST & users.edit() & FR-03 & SELECT, UPDATE & Partly (password change missing) \\ \hline
+/\allowbreak{}users/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}delete & POST & users.delete() & FR-03 & UPDATE & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{} & GET & search() & FR-06 & SELECT & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{} & GET & businesses.detail() & FR-06 & SELECT & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{}top-rated & GET & top\_\allowbreak{}rated() & FR-06 (Q-01) & SELECT & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{}create & GET, POST & businesses.create() & FR-04, FR-05 & INSERT & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}edit & GET, POST & businesses.edit() & FR-04, FR-05 & SELECT, UPDATE & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}delete & POST & businesses.delete() & FR-04 & SELECT, DELETE, UPDATE & Implemented \\ \hline
+/\allowbreak{}users/\allowbreak{} & GET & list\_\allowbreak{}users() & FR-07 & SELECT & Implemented \\ \hline
+/\allowbreak{}admin/\allowbreak{} & GET & stats() & FR-07 (Q-02) & SELECT & Implemented \\ \hline
+/\allowbreak{}admin/\allowbreak{}owners & GET & owners() & FR-07 & SELECT & Implemented \\ \hline
+/\allowbreak{}admin/\allowbreak{}owners/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}verify & POST & verify\_\allowbreak{}owner() & FR-07 & UPDATE & Implemented \\ \hline
+/\allowbreak{}admin/\allowbreak{}users/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}active & POST & set\_\allowbreak{}user\_\allowbreak{}active() & FR-07 & UPDATE & Implemented \\ \hline
+/\allowbreak{}admin/\allowbreak{}users/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}role & POST & change\_\allowbreak{}role() & FR-07 & UPDATE, INSERT & Partly (see Section 9.1) \\ \hline
+/\allowbreak{}health & GET & health() & - & SELECT & Implemented \\ \hline
+ &  &  &  &  &  \\ \hline
+ &  &  &  &  &  \\ \hline
+\end{longtable}
+
+\textbf{Routes by Hüseyin Teke.} Pages that change data need a login. The decorators login\_required and roles\_required in app/auth.py redirect anonymous users to the login page and return 403 for the wrong role (NFR-01). Owners can edit and delete only their own businesses, and users can edit only their own profile; the admin can do both.
+
+\needspace{8\baselineskip}\subsection*{7.2 Route Implementation Examples}
+
+\textcolor{guidegray}{\textit{Include representative code snippets for the main routes and view functions. Explain how requests are handled, how raw SQL is executed (or called through a helper), and how results are returned. Cross-reference Section 6 where appropriate.}}
+
+\textbf{Examples by Hüseyin Teke.} The login route reads the user with one parameterized SELECT, checks the password hash with Werkzeug and stores only the user\_id in the signed Flask session. Before every request load\_logged\_in\_user() reads the user again, so a deactivated account loses access at once.
+
+\needspace{4\baselineskip}
+\textbf{FR-02 login in app/auth.py}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+@bp.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        email    = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        next_url = request.form.get("next", "").strip() or url_for("main.index")
+        user = query(
+            "SELECT user_id, full_name, password_hash, role, is_active "
+            "FROM users WHERE email = %s",
+            (email,), one=True)
+        if user is None or not check_password_hash(user["password_hash"], password):
+            flash("Invalid e-mail or password.", "danger")
+            return render_template("auth/login.html", form=request.form, next=next_url)
+        if not user["is_active"]:
+            flash("Your account has been deactivated. Contact support.", "danger")
+            return render_template("auth/login.html", form=request.form, next=next_url)
+        session.clear()
+        session["user_id"] = user["user_id"]
+        if user["role"] == "admin":                 # the admin goes to the dashboard
+            return redirect(url_for("admin.stats"))
+        return redirect(next_url)
+    return render_template("auth/login.html", form={}, next=request.args.get("next", ""))
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{Role check used by the protected routes (app/auth.py)}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+def roles_required(*roles):
+    def decorator(view):
+        @functools.wraps(view)
+        def wrapped(**kwargs):
+            if g.user is None:
+                flash("Please log in to continue.", "warning")
+                return redirect(url_for("auth.login", next=request.path))
+            if g.user["role"] not in roles:
+                abort(403)
+            return view(**kwargs)
+        return wrapped
+    return decorator
+\end{verbatim}
+\endgroup
+
+Deleting a business follows the referential rules of the schema. If the business already has appointments or queues, a DELETE would remove history (or be refused by RESTRICT), so the route sets is\_active to FALSE instead. Otherwise the row is deleted and its business\_hours rows go with it through ON DELETE CASCADE.
+
+\needspace{4\baselineskip}
+\textbf{FR-04 delete in app/businesses.py}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+@bp.route("/<int:business_id>/delete", methods=["POST"])
+@login_required
+def delete(business_id):
+    business = query("SELECT business_id, owner_id FROM businesses WHERE business_id = %s",
+                     (business_id,), one=True)
+    if business is None:
+        abort(404)
+    if not _can_edit_business(business):
+        abort(403)
+    has_history = query(
+        "SELECT EXISTS (SELECT 1 FROM appointments a JOIN services s ON s.service_id = a.service_id "
+        "               WHERE s.business_id = %s) "
+        "    OR EXISTS (SELECT 1 FROM queues q WHERE q.business_id = %s) AS has_history",
+        (business_id, business_id), one=True)["has_history"]
+    if has_history:
+        execute("UPDATE businesses SET is_active = FALSE WHERE business_id = %s", (business_id,))
+    else:
+        execute("DELETE FROM businesses WHERE business_id = %s", (business_id,))
+    return redirect(url_for("businesses.search"))
+\end{verbatim}
+\endgroup
+
+\textcolor{guidegray}{\textit{[Insert route code and explanations here]}}
+
+\needspace{8\baselineskip}\subsection*{7.3 Application Flow and Functionality}
+
+\textcolor{guidegray}{\textit{Demonstrate the current application flow from user request to Flask route, database operation and application response. Include labeled screenshots or outputs showing working functionality and database effects where applicable.}}
+
+\textcolor{guidegray}{\textit{Example: GET /playlists → list\_playlists() → SELECT query → database results → application response.}}
+
+\textbf{Flows by Hüseyin Teke.}
+
+\textbf{Flow 1, top-rated businesses (FR-06, Q-01).} The user opens Top Rated, chooses Ankara and repair shop and submits the form. The browser sends GET /businesses/top-rated?city=Ankara\&category=repair\_shop. Flask calls top\_rated(), which runs Q-01 with the two values as parameters. MySQL returns one row per business with its average rating and review count, and the template renders them as a ranked table (Output 8).
+
+\textbf{Flow 2, registration and login (FR-01, FR-02, NFR-01).} POST /auth/register calls register(), which validates the form, checks with a SELECT that the e-mail is free and inserts the user (and the owner profile for owners) in one transaction. The user is redirected to the login page. POST /auth/login calls login(), which runs a SELECT on users, checks the hash and saves user\_id in the session. A customer who then opens /admin/ gets 403 from roles\_required (Output 10).
+
+\textbf{Flow 3, owner verification (FR-07).} The admin logs in and is sent to /admin/ (Output 9), opens Owner verification (GET /admin/owners, SELECT with a JOIN on users) and presses Verify. POST /admin/owners/\textless{}id\textgreater{}/verify calls verify\_owner(), which runs UPDATE business\_owners SET is\_verified = TRUE, verified\_at = NOW() and redirects back to the list, where the owner now appears under Verified.
+
+\needspace{4\baselineskip}
+\textbf{Functional tests of these routes (Flask test client, run on the populated database)}
+\nopagebreak
+
+\begingroup\fontsize{6.0}{6.9}\selectfont
+\begin{verbatim}
+GET  /admin/                     not logged in        -> 302 /auth/login?next=/admin/
+POST /auth/login                 wrong password       -> 200 "Invalid e-mail or password."
+POST /auth/login                 customer             -> 302 /
+GET  /users/<other id>           customer             -> 403
+POST /auth/login                 admin                -> 302 /admin/
+POST /admin/owners/<id>/verify   admin                -> "Owner verified."   (is_verified = 1, verified_at set)
+POST /admin/users/<id>/active    admin, active=0      -> "Account deactivated."
+POST /admin/users/1/active       admin account        -> "Admin accounts cannot be deactivated here."
+POST /businesses/create          valid form           -> 302 /businesses/<new id>   (1 business + 7 hour rows)
+POST /businesses/<id>/edit       hours 18:00 to 09:00 -> "Closing time must be later than opening time."
+POST /businesses/<id>/delete     no history           -> "Business deleted."   (hour rows removed by CASCADE)
+POST /businesses/1/delete        has appointments     -> deactivated instead of deleted
+\end{verbatim}
+\endgroup
+
+All changes made by these tests were undone by re-running the seed script.
+
+\textcolor{guidegray}{\textit{[Insert application flow and functionality evidence here]}}
+
+\section*{8. Progress Report and Evidence [5 Points]}
+
+\textit{This criterion will be evaluated based on the overall completeness, clarity, organization, and readability of the report, as well as the relevance and adequacy of the SQL queries, code snippets, and screenshots provided throughout the document. The supporting evidence should clearly demonstrate the implementation progress and application functionality.}
+
+\textit{No additional content is required in this section, as this criterion is assessed across the entire report.}
+
+\textit{\textbf{Please retain this section and its explanatory text in the submitted report without modification.}}
+
+\section*{9. Individual Contributions and Development Progress [5 Points]}
+
+\needspace{8\baselineskip}\subsection*{9.1 Individual Contribution Summary}
+
+\textcolor{guidegray}{\textit{For every member, identify assigned tables and requirements, concrete implementation work completed during M3 and remaining responsibilities. Avoid generic descriptions.}}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|>{\raggedright\arraybackslash}p{0.226\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Member} & \textbf{Assigned tables /\allowbreak{} FR IDs} & \textbf{Completed work in M3} & \textbf{Remaining work} \\ \hline
+\endhead
+Hüseyin Teke & users, business\_\allowbreak{}owners, businesses, business\_\allowbreak{}hours /\allowbreak{} FR-01 to FR-07, NFR-01 to NFR-03, Q-01, Q-02 & Project setup (setup.ps1, config, app factory, db.py); schema.sql; seed framework (faker\_\allowbreak{}worker.py) and the seed of the four tables; OpenStreetMap download (osm\_\allowbreak{}fetch.py); register, login, logout and role checks; profile edit and account deletion; business search, page, create, edit, hours, delete; Q-01 page; admin panel with Q-02, owner verification, activation and role change; merging the team branches & Password change (FR-03); admin search and editing of businesses (FR-07); role change must also close the old profile row and cannot create an employee without a business; contact data visible only to related businesses (NFR-03); Q-01 threshold back to HAVING COUNT \textgreater{}= 5 as planned in M2 \\ \hline
+Efe Karan Hacımustafaoğlu &  &  &  \\ \hline
+Daniel Ikeoluwa Akosile &  &  &  \\ \hline
+Yunus Kaan Öztürk &  &  &  \\ \hline
+Kerem Kavun &  &  &  \\ \hline
+\end{longtable}
+
+\needspace{8\baselineskip}\subsection*{9.2 Development Evidence}
+
+\textcolor{guidegray}{\textit{Provide the GitHub username of each team member to enable verification of individual contributions through the repository's commit history. Ensure that all contributions are made using individual GitHub accounts and that commit messages clearly reflect the work performed}}\textcolor{guidegray}{\textit{.}}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.306\linewidth}|>{\raggedright\arraybackslash}p{0.306\linewidth}|>{\raggedright\arraybackslash}p{0.306\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Member} & \textbf{GitHub username} & \textbf{Description of contribution} \\ \hline
+\endhead
+Hüseyin Teke & huseyinteeke & Repository setup, schema, seed framework and OpenStreetMap data, authentication, users, businesses and admin panel, merges of team branches \\ \hline
+Efe Karan Hacımustafaoğlu & chiEFE06 &  \\ \hline
+Daniel Ikeoluwa Akosile & Daniel Akosile &  \\ \hline
+Yunus Kaan Öztürk & kaanyunus-ozturk &  \\ \hline
+Kerem Kavun & KeremKavun &  \\ \hline
+\end{longtable}
+
+\section*{10. Pre-Submission Checklist}
+
+\noindent $\square$ All required tables and columns are implemented.\par
+
+\noindent $\square$ Keys, relationships and integrity constraints are implemented and supported by evidence.\par
+
+\noindent $\square$ The database contains sufficient, realistic and consistent data.\par
+
+\noindent $\square$ The Flask application is organized and configured.\par
+
+\noindent $\square$ Flask successfully connects to the relational database and executes raw SQL (no ORM or SQLite).\par
+
+\noindent $\square$ The main routes and endpoints support the basic application flow.\par
+
+\noindent $\square$ Relevant SQL queries, code snippets and screenshots are included.\par
+
+\noindent $\square$ Significant changes from M2 are explained.\par
+
+\noindent $\square$ Individual contributions are documented with development evidence.\par
+
+\noindent $\square$ Current implementation status and remaining work are clearly stated.\par
+
+\noindent $\square$ All guidance text and example rows have been removed.\par
+
+\end{document}
