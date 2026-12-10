@@ -25,14 +25,14 @@ Faker.seed(42)
 random.seed(42)
 
 # ---------------------------------------------------------------- sizes (Table "Data population")
-N_OWNERS = 30
-N_EMPLOYEES = 100
-N_CUSTOMERS = 470
+N_OWNERS = 80
+N_EMPLOYEES = 360
+N_CUSTOMERS = 1500
 N_DELETED_CUSTOMERS = 10
 CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Eskişehir']
 HISTORY_DAYS = 180          # six months of past appointments
 FUTURE_DAYS = 14            # two weeks of confirmed future appointments
-QUEUE_BUSINESSES = 10
+QUEUE_BUSINESSES = 20
 QUEUE_DAYS = 30
 SLOT_MIN = 15               
 
@@ -204,7 +204,7 @@ def seed_business_owners(cur, owner_user_ids):
 # Real business names, addresses, phones and opening hours come from OpenStreetMap (osm_fetch.py).
 # Data (c) OpenStreetMap contributors, ODbL. If the file is missing, generated businesses are used.
 OSM_PATH = os.path.join(os.path.dirname(__file__), 'data', 'osm_businesses.json')
-N_BUSINESSES = 30
+N_BUSINESSES = 120
 OSM_DAYS = {'Mo': 0, 'Tu': 1, 'We': 2, 'Th': 3, 'Fr': 4, 'Sa': 5, 'Su': 6}
 
 
