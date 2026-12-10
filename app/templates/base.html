@@ -15,7 +15,7 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav">
+                <ul class="navbar-nav me-auto">
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('businesses.search') }}">Businesses</a>
                     </li>
@@ -23,20 +23,49 @@
                         <a class="nav-link" href="{{ url_for('businesses.top_rated') }}">Top Rated</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('users.list_users') }}">Users</a>
-                    </li>
-                    <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('queues.index') }}">Queues</a>
                     </li>
+                    {% if g.user %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('appointments.index') }}">Appointments</a>
+                    </li>
+                    {% endif %}
+                    {% if g.user and g.user.role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('users.list_users') }}">Users</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('admin.stats') }}">Admin</a>
                     </li>
+                    {% endif %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('main.health') }}">System check</a>
                     </li>
+                </ul>
+                <ul class="navbar-nav">
+                    {% if g.user %}
+                    <li class="nav-item d-flex align-items-center me-2">
+                        <span class="navbar-text text-light">
+                            {{ g.user.full_name }}
+                            <span class="badge bg-secondary ms-1">{{ g.user.role }}</span>
+                        </span>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('users.detail', user_id=g.user.user_id) }}">Profile</a>
+                    </li>
+                    <li class="nav-item">
+                        <form method="post" action="{{ url_for('auth.logout') }}" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-outline-light ms-2">Logout</button>
+                        </form>
+                    </li>
+                    {% else %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('auth.login') }}">Login</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="btn btn-sm btn-outline-light ms-2 nav-link" href="{{ url_for('auth.register') }}">Register</a>
+                    </li>
+                    {% endif %}
                 </ul>
             </div>
         </div>

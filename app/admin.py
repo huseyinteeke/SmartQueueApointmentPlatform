@@ -1,6 +1,7 @@
 """Admin panel (FR-07): platform statistics (Q-02), owner verification, account activation. Raw SQL only."""
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
+from app.auth import roles_required
 from app.db import execute, query
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -38,8 +39,11 @@ GROUP BY DATE_FORMAT(appointment_date, '%Y-%m')
 ORDER BY month
 """
 
+VALID_ROLES = ("admin", "owner", "employee", "customer")
+
 
 @bp.route("/")
+@roles_required("admin")
 def stats():
     """Q-02: platform statistics for the admin (FR-07)."""
     summary = query(_SUMMARY_SQL, one=True)
@@ -49,6 +53,7 @@ def stats():
 
 
 @bp.route("/owners")
+@roles_required("admin")
 def owners():
     """Business owners, pending verification first (FR-07)."""
     status = request.args.get("status", "pending")
@@ -66,6 +71,7 @@ def owners():
 
 
 @bp.route("/owners/<int:owner_id>/verify", methods=["POST"])
+@roles_required("admin")
 def verify_owner(owner_id):
     """FR-07: the admin verifies a business owner."""
     owner = query("SELECT owner_id, is_verified FROM business_owners WHERE owner_id = %s", (owner_id,), one=True)
@@ -81,6 +87,7 @@ def verify_owner(owner_id):
 
 
 @bp.route("/users/<int:user_id>/active", methods=["POST"])
+@roles_required("admin")
 def set_user_active(user_id):
     """FR-07: the admin deactivates or reactivates an account. Rows are never deleted (NFR-03)."""
     user = query("SELECT user_id, role, email FROM users WHERE user_id = %s", (user_id,), one=True)
@@ -96,4 +103,32 @@ def set_user_active(user_id):
     active = request.form.get("active") == "1"
     execute("UPDATE users SET is_active = %s WHERE user_id = %s", (active, user_id))
     flash("Account reactivated." if active else "Account deactivated.", "success")
+    return redirect(url_for("users.detail", user_id=user_id))
+
+
+@bp.route("/users/<int:user_id>/role", methods=["POST"])
+@roles_required("admin")
+def change_role(user_id):
+    """FR-07: the admin changes a user's role."""
+    user = query("SELECT user_id, role FROM users WHERE user_id = %s", (user_id,), one=True)
+    if user is None:
+        abort(404)
+
+    new_role = request.form.get("role", "").strip()
+    if new_role not in VALID_ROLES:
+        flash("Invalid role.", "danger")
+        return redirect(url_for("users.detail", user_id=user_id))
+
+    if new_role == user["role"]:
+        flash("User already has that role.", "info")
+        return redirect(url_for("users.detail", user_id=user_id))
+
+    # Promote to owner: also create business_owners row if missing
+    if new_role == "owner":
+        existing = query("SELECT owner_id FROM business_owners WHERE user_id = %s", (user_id,), one=True)
+        if not existing:
+            execute("INSERT INTO business_owners (user_id) VALUES (%s)", (user_id,))
+
+    execute("UPDATE users SET role = %s WHERE user_id = %s", (new_role, user_id))
+    flash(f"Role changed to '{new_role}'.", "success")
     return redirect(url_for("users.detail", user_id=user_id))

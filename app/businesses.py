@@ -1,6 +1,7 @@
 """Business search, business page, CRUD and top-rated query (FR-04 to FR-07), raw SQL only."""
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from app.auth import login_required, roles_required
 from app.db import execute, get_db, query
 
 bp = Blueprint("businesses", __name__, url_prefix="/businesses")
@@ -34,6 +35,22 @@ CATEGORY_LABELS = {
 DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
+def _can_edit_business(business):
+    """Return True if g.user may edit/delete this business row."""
+    if g.user is None:
+        return False
+    if g.user["role"] == "admin":
+        return True
+    if g.user["role"] == "owner":
+        owner = query(
+            "SELECT owner_id FROM business_owners WHERE user_id = %s",
+            (g.user["user_id"],), one=True)
+        return owner is not None and owner["owner_id"] == business["owner_id"]
+    return False
+
+
+# ── Public routes ─────────────────────────────────────────────────────────────
+
 @bp.route("/")
 def search():
     city = request.args.get("city", "")
@@ -60,7 +77,7 @@ def search():
 def detail(business_id):
     business = query(
         "SELECT b.business_id, b.name, b.category, b.city, b.address, b.phone, b.description, "
-        "       u.full_name AS owner_name "
+        "       b.owner_id, u.full_name AS owner_name "
         "FROM businesses b "
         "JOIN business_owners o ON o.owner_id = b.owner_id "
         "JOIN users u ON u.user_id = o.user_id "
@@ -72,17 +89,37 @@ def detail(business_id):
         "SELECT day_of_week, open_time, close_time, is_closed "
         "FROM business_hours WHERE business_id = %s ORDER BY day_of_week",
         (business_id,))
-    # mysql-connector returns TIME columns as timedelta, so format them as HH:MM here
     hhmm = lambda td: f"{td.seconds // 3600:02d}:{td.seconds % 3600 // 60:02d}"
     for h in hours:
         h["text"] = "Closed" if h["is_closed"] else f"{hhmm(h['open_time'])} to {hhmm(h['close_time'])}"
+    can_edit = _can_edit_business(business)
     return render_template("businesses/detail.html", b=business, hours=hours,
-                           categories=CATEGORY_LABELS, day_names=DAY_NAMES)
+                           categories=CATEGORY_LABELS, day_names=DAY_NAMES,
+                           can_edit=can_edit)
 
 
-# ── FR-04: Create business ────────────────────────────────────────────────────
+@bp.route("/top-rated")
+def top_rated():
+    """Q-01: top-rated businesses filtered by city and category (FR-06)."""
+    city     = request.args.get("city", "")
+    category = request.args.get("category", "")
+
+    results = []
+    if city and category:
+        results = query(_TOP_RATED_SQL, (city, category))
+
+    cities = [r["city"] for r in query(
+        "SELECT DISTINCT city FROM businesses WHERE is_active = TRUE ORDER BY city")]
+    return render_template("businesses/top_rated.html",
+                           results=results, cities=cities,
+                           categories=CATEGORY_LABELS,
+                           city=city, category=category)
+
+
+# ── FR-04: Create business (owner or admin) ───────────────────────────────────
 
 @bp.route("/create", methods=["GET", "POST"])
+@roles_required("owner", "admin")
 def create():
     if request.method == "POST":
         name        = request.form.get("name", "").strip()
@@ -103,9 +140,7 @@ def create():
         if errors:
             for e in errors:
                 flash(e, "danger")
-            owners = query(
-                "SELECT o.owner_id, u.full_name FROM business_owners o "
-                "JOIN users u ON u.user_id = o.user_id WHERE u.is_active = TRUE ORDER BY u.full_name")
+            owners = _get_owner_choices()
             return render_template("businesses/create.html", form=request.form,
                                    categories=CATEGORY_LABELS, owners=owners)
 
@@ -118,7 +153,6 @@ def create():
                 "VALUES (%s, %s, %s, %s, %s, %s, %s)",
                 (owner_id, name, category, city, address, phone, description))
             business_id = cur.lastrowid
-            # Insert 7 default business_hours rows (Mon-Sat open 09-18, Sun closed)
             for day in range(7):
                 if day == 6:
                     cur.execute(
@@ -139,23 +173,32 @@ def create():
         flash(f"Business '{name}' created.", "success")
         return redirect(url_for("businesses.detail", business_id=business_id))
 
-    owners = query(
-        "SELECT o.owner_id, u.full_name FROM business_owners o "
-        "JOIN users u ON u.user_id = o.user_id WHERE u.is_active = TRUE ORDER BY u.full_name")
+    owners = _get_owner_choices()
     return render_template("businesses/create.html", form={},
                            categories=CATEGORY_LABELS, owners=owners)
+
+
+def _get_owner_choices():
+    """Return owner rows for the create/edit dropdowns."""
+    return query(
+        "SELECT o.owner_id, u.full_name FROM business_owners o "
+        "JOIN users u ON u.user_id = o.user_id WHERE u.is_active = TRUE ORDER BY u.full_name")
 
 
 # ── FR-04 / FR-05: Edit business details and hours ────────────────────────────
 
 @bp.route("/<int:business_id>/edit", methods=["GET", "POST"])
+@login_required
 def edit(business_id):
     business = query(
-        "SELECT business_id, name, category, city, address, phone, description "
+        "SELECT business_id, owner_id, name, category, city, address, phone, description "
         "FROM businesses WHERE business_id = %s AND is_active = TRUE",
         (business_id,), one=True)
     if business is None:
         abort(404)
+    if not _can_edit_business(business):
+        abort(403)
+
     hours = query(
         "SELECT day_of_week, open_time, close_time, is_closed "
         "FROM business_hours WHERE business_id = %s ORDER BY day_of_week",
@@ -193,7 +236,6 @@ def edit(business_id):
             elif not is_closed and (not open_time or not close_time):
                 flash("Open time and close time are required when the business is open.", "danger")
             elif not is_closed and close_time <= open_time:
-                # same rule as CHECK chk_business_hours_times; checked here to show a clear message
                 flash("Closing time must be later than opening time.", "danger")
             else:
                 execute(
@@ -213,7 +255,16 @@ def edit(business_id):
 # ── FR-04 / FR-07: Delete or deactivate business ─────────────────────────────
 
 @bp.route("/<int:business_id>/delete", methods=["POST"])
+@login_required
 def delete(business_id):
+    business = query(
+        "SELECT business_id, owner_id FROM businesses WHERE business_id = %s",
+        (business_id,), one=True)
+    if business is None:
+        abort(404)
+    if not _can_edit_business(business):
+        abort(403)
+
     has_history = query(
         "SELECT EXISTS ( "
         "  SELECT 1 FROM appointments a JOIN services s ON s.service_id = a.service_id "
@@ -230,21 +281,3 @@ def delete(business_id):
         execute("DELETE FROM businesses WHERE business_id = %s", (business_id,))
         flash("Business deleted.", "success")
     return redirect(url_for("businesses.search"))
-
-
-@bp.route("/top-rated")
-def top_rated():
-    """Q-01: top-rated businesses filtered by city and category (FR-06)."""
-    city     = request.args.get("city", "")
-    category = request.args.get("category", "")
-
-    results = []
-    if city and category:
-        results = query(_TOP_RATED_SQL, (city, category))
-
-    cities = [r["city"] for r in query(
-        "SELECT DISTINCT city FROM businesses WHERE is_active = TRUE ORDER BY city")]
-    return render_template("businesses/top_rated.html",
-                           results=results, cities=cities,
-                           categories=CATEGORY_LABELS,
-                           city=city, category=category)

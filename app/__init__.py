@@ -1,3 +1,5 @@
+import secrets
+
 from flask import Flask
 
 from config import Config
@@ -7,8 +9,16 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
 
+    # Fallback secret key for dev environments where .env is absent
+    if not app.config.get("SECRET_KEY"):
+        app.config["SECRET_KEY"] = secrets.token_hex(32)
+
     from app import db
     db.init_app(app)
+
+    from app.auth import bp as auth_bp, load_logged_in_user
+    app.register_blueprint(auth_bp)
+    app.before_request(load_logged_in_user)
 
     from app.main import main
     app.register_blueprint(main)

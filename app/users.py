@@ -1,6 +1,7 @@
 """User list, profiles and profile management (FR-03)."""
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from app.auth import login_required, roles_required
 from app.db import execute, query
 
 bp = Blueprint("users", __name__, url_prefix="/users")
@@ -13,7 +14,16 @@ ROLE_LABELS = {
 }
 
 
+def _require_self_or_admin(user_id):
+    """Abort 403 unless the current user is the target user or an admin."""
+    if g.user is None:
+        abort(403)
+    if g.user["role"] != "admin" and g.user["user_id"] != user_id:
+        abort(403)
+
+
 @bp.route("/")
+@roles_required("admin")
 def list_users():
     role = request.args.get("role", "")
 
@@ -31,7 +41,10 @@ def list_users():
 
 
 @bp.route("/<int:user_id>")
+@login_required
 def detail(user_id):
+    _require_self_or_admin(user_id)
+
     user = query(
         "SELECT user_id, full_name, email, phone, role, is_active, created_at "
         "FROM users WHERE user_id = %s",
@@ -80,7 +93,10 @@ def detail(user_id):
 # ── FR-03: Profile edit + soft delete ─────────────────────────────────────────
 
 @bp.route("/<int:user_id>/edit", methods=["GET", "POST"])
+@login_required
 def edit(user_id):
+    _require_self_or_admin(user_id)
+
     user = query(
         "SELECT user_id, full_name, email, phone, role, is_active "
         "FROM users WHERE user_id = %s",
@@ -106,8 +122,11 @@ def edit(user_id):
 
 
 @bp.route("/<int:user_id>/delete", methods=["POST"])
+@login_required
 def delete(user_id):
     """Soft delete: anonymise the row but keep it for appointment/queue history (FR-03)."""
+    _require_self_or_admin(user_id)
+
     user = query("SELECT user_id FROM users WHERE user_id = %s", (user_id,), one=True)
     if user is None:
         abort(404)
@@ -121,5 +140,10 @@ def delete(user_id):
         "WHERE user_id = %s",
         (user_id,))
 
+    # If the deleted user is the one who is logged in, clear the session
+    if g.user and g.user["user_id"] == user_id:
+        from flask import session
+        session.clear()
+
     flash("Account deleted.", "info")
-    return redirect(url_for("users.list_users"))
+    return redirect(url_for("businesses.search"))
