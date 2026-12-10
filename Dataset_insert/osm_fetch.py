@@ -1,7 +1,7 @@
 """
 Download real business data for the six project cities from OpenStreetMap (Overpass API).
 
-Run once from the project root; the result is saved to Dataset_insert/data/osm_businesses.json and
+Run once from the project root (a stopped run continues where it left off); the result is saved to Dataset_insert/data/osm_businesses.json and
 faker_worker.py reads that file, so seeding works offline and gives the same data on every machine:
 
     python -m Dataset_insert.osm_fetch
@@ -92,9 +92,26 @@ def fetch_city(city):
     return places
 
 
+def save(places, complete):
+    os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
+    with open(OUT_PATH, 'w', encoding='utf-8') as f:
+        json.dump({'source': 'OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright)',
+                   'downloaded': time.strftime('%Y-%m-%d'), 'complete': complete, 'places': places},
+                  f, ensure_ascii=False, indent=1)
+
+
 def main():
+    """Download city by city and save after each one, so a run stopped halfway continues where it left off.
+    Delete the JSON file to download everything again."""
     all_places = []
+    if os.path.exists(OUT_PATH):
+        with open(OUT_PATH, encoding='utf-8') as f:
+            all_places = json.load(f)['places']
+    done = {p['city'] for p in all_places}
     for city in CITIES:
+        if city in done:
+            print(f'{city}: already downloaded')
+            continue
         print(f'{city} ...')
         places = fetch_city(city)
         counts = {}
@@ -102,11 +119,9 @@ def main():
             counts[p['category']] = counts.get(p['category'], 0) + 1
         print(f'  {len(places)} places {counts}')
         all_places.extend(places)
+        save(all_places, complete=False)
         time.sleep(5)                        # be polite to the public server
-    os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
-    with open(OUT_PATH, 'w', encoding='utf-8') as f:
-        json.dump({'source': 'OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright)',
-                   'downloaded': time.strftime('%Y-%m-%d'), 'places': all_places}, f, ensure_ascii=False, indent=1)
+    save(all_places, complete=True)
     print(f'saved {len(all_places)} places to {OUT_PATH}')
 
 

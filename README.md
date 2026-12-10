@@ -88,6 +88,10 @@ app/
   templates/           Jinja2 templates (Bootstrap 5)
 sql/
   create_database.sql  creates the database and the application user
+Dataset_insert/
+  faker_worker.py      fills all tables with sample data
+  osm_fetch.py         downloads real business data from OpenStreetMap
+  data/                osm_businesses.json (downloaded OpenStreetMap data)
 docs/
   milestone1/          Milestone 1 proposal
   milestone2/          Milestone 2 document, draw.io ER diagram and its PNG exports
@@ -128,6 +132,34 @@ Requirements: Python 3.11 or newer, MySQL Server 8.
    flask run
    ```
 6. Open http://127.0.0.1:5000/health. If you see `"status": "ok"`, the app is connected to MySQL.
+
+## Sample Data
+
+First create the tables, then fill all 14 tables with `Dataset_insert/faker_worker.py`. `--reset` deletes the
+existing rows first. Every seeded account uses the password `Test1234!`.
+
+```powershell
+Get-Content sql/schema.sql | mysql -u smartqueue_app -p smartqueue
+python -m Dataset_insert.faker_worker --reset
+```
+
+The 30 businesses are real places from OpenStreetMap: name, address, phone and, where it could be read,
+opening hours. They are stored in `Dataset_insert/data/osm_businesses.json`, so seeding works offline and gives
+the same businesses on every machine. Users, appointments, reviews and queues are generated with Faker, because
+they are personal data. If the JSON file is missing, the seed generates the businesses as well.
+
+The JSON file is already in the repository. To download it again (for example to get newer data), run:
+
+```powershell
+python -m Dataset_insert.osm_fetch
+```
+
+The script asks the public Overpass API for hairdressers, barbers, beauty centers, repair shops, car services,
+tailors and photographers in İstanbul, Ankara, İzmir, Bursa, Antalya and Eskişehir. The public servers are often
+busy; the script retries with a growing wait, so a run can take a few minutes.
+
+Business data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the
+Open Database License (ODbL).
 
 ## Milestones
 
