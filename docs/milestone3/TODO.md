@@ -132,10 +132,12 @@
 - [x] FR-35 · Queue statistics (avg wait, served count, busiest hours) → `app/queues.py`
 - [x] SQL: `sql/crud/queues.sql`, `queue_entries.sql`
 - [x] Q-09, Q-10 sorgular Flask'a entegre
+- [x] Template'ler: `app/templates/queues/` (7 template: `index`, `display`, `ticket`, `my_tickets`, `manage`, `desk`, `stats`)
+- [x] NFR-14 · Public display ve ticket sayfaları 10 saniyede bir otomatik yenileniyor
+- [x] Auth & RBAC (`app/auth.py` ile `@login_required`, `@roles_required`, ownership & privacy NFR-01/NFR-03 kontrolleri)
 
-### 🔴 Yapılacaklar
-- [ ] Template'ler: queue yönetim sayfaları (zaten var mı? kontrol)
-- [ ] NFR-14 · Public display sayfası 10 saniyede bir otomatik yenilensin (`<meta refresh>` veya JS)
+### 🔴 Yapılacaklar (Milestone 4)
+- [ ] NFR-13 / NFR-15 yük & performans doğrulaması ve final demo hazırlığı
 
 ---
 
@@ -166,7 +168,7 @@
 - [ ] NFR-08 · Schedule overlap check → `employees.py`'da var ✅
 - [ ] NFR-10 · Appointment double-booking → `appointments.sql` FOR UPDATE ✅ (Python'a eklenecek)
 - [ ] NFR-13 · Unique ticket number → `queues.py` FOR UPDATE ✅
-- [ ] NFR-14 · Queue public display 10s refresh → Kerem
+- [x] NFR-14 · Queue public display & ticket status 10s auto-refresh → `app/templates/queues/display.html`, `ticket.html` ✅
 
 ---
 
