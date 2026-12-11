@@ -2,16 +2,55 @@
 from datetime import date
 
 import mysql.connector
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from app.auth import login_required, roles_required
 from app.db import execute, get_db, query
 
 bp = Blueprint("queues", __name__)
 
+# Q-09 (sql/queries/q09_queue_position_wait_time.sql): position and estimated wait time for one entry
+_TICKET_STATUS_SQL = """
+SELECT e.entry_id, e.queue_id, e.customer_id, e.ticket_no, e.status,
+       e.joined_at, e.called_at, e.served_at,
+       u.full_name AS customer_name,
+       emp_u.full_name AS served_by_name,
+       q.business_id, q.queue_date, q.status AS queue_status, q.avg_service_min,
+       b.name AS business_name,
+       COALESCE(s.name, 'All services') AS service_name,
+       (SELECT COUNT(*)
+        FROM queue_entries e2
+        WHERE e2.queue_id = e.queue_id
+          AND e2.status = 'waiting'
+          AND e2.ticket_no < e.ticket_no) AS people_ahead,
+       (SELECT COUNT(*)
+        FROM queue_entries e2
+        WHERE e2.queue_id = e.queue_id
+          AND e2.status = 'waiting'
+          AND e2.ticket_no < e.ticket_no) + 1 AS queue_position,
+       (SELECT COUNT(*)
+        FROM queue_entries e2
+        WHERE e2.queue_id = e.queue_id
+          AND e2.status = 'waiting'
+          AND e2.ticket_no < e.ticket_no) * q.avg_service_min AS estimated_wait_min,
+       (SELECT MAX(e3.ticket_no)
+        FROM queue_entries e3
+        WHERE e3.queue_id = e.queue_id
+          AND e3.status = 'called') AS serving_ticket
+FROM queue_entries e
+JOIN queues q           ON q.queue_id = e.queue_id
+JOIN businesses b       ON b.business_id = q.business_id
+JOIN users u            ON u.user_id = e.customer_id
+LEFT JOIN services s    ON s.service_id = q.service_id
+LEFT JOIN employees emp ON emp.employee_id = e.served_by
+LEFT JOIN users emp_u   ON emp_u.user_id = emp.user_id
+WHERE e.entry_id = %s
+"""
+
 
 def _get_business_or_404(business_id):
     biz = query(
-        "SELECT b.business_id, b.name, b.category, b.city, b.address, b.phone, b.is_active, "
+        "SELECT b.business_id, b.owner_id, b.name, b.category, b.city, b.address, b.phone, b.is_active, "
         "       u.full_name AS owner_name "
         "FROM businesses b "
         "JOIN business_owners o ON o.owner_id = b.owner_id "
@@ -24,6 +63,78 @@ def _get_business_or_404(business_id):
         abort(404)
     return biz
 
+
+def _can_manage_business(business_id):
+    """Return True if g.user is an admin or the owner of business_id."""
+    if g.user is None:
+        return False
+    if g.user["role"] == "admin":
+        return True
+    if g.user["role"] == "owner":
+        row = query(
+            "SELECT 1 AS ok "
+            "FROM businesses b "
+            "JOIN business_owners o ON o.owner_id = b.owner_id "
+            "WHERE b.business_id = %s AND o.user_id = %s",
+            (business_id, g.user["user_id"]),
+            one=True,
+        )
+        return row is not None
+    return False
+
+
+def _get_employee_for_business(business_id):
+    """Return active employee_id if g.user is an active employee at business_id, else None."""
+    if g.user is None or g.user["role"] != "employee":
+        return None
+    row = query(
+        "SELECT e.employee_id "
+        "FROM employees e "
+        "JOIN users u ON u.user_id = e.user_id "
+        "WHERE e.user_id = %s AND e.business_id = %s "
+        "  AND e.is_active = TRUE AND u.is_active = TRUE",
+        (g.user["user_id"], business_id),
+        one=True,
+    )
+    return row["employee_id"] if row else None
+
+
+def _can_serve_business(business_id):
+    """Return True if g.user may operate the employee desk for business_id."""
+    return _can_manage_business(business_id) or _get_employee_for_business(business_id) is not None
+
+
+def _user_accessible_business_ids():
+    """Return (managed_ids, staff_ids) sets for the currently logged-in user (avoids N+1 checks in index)."""
+    if g.user is None:
+        return set(), set()
+    role = g.user["role"]
+    if role == "admin":
+        all_ids = {r["business_id"] for r in query("SELECT business_id FROM businesses")}
+        return all_ids, all_ids
+    if role == "owner":
+        rows = query(
+            "SELECT b.business_id "
+            "FROM businesses b "
+            "JOIN business_owners o ON o.owner_id = b.owner_id "
+            "WHERE o.user_id = %s",
+            (g.user["user_id"],),
+        )
+        ids = {r["business_id"] for r in rows}
+        return ids, ids
+    if role == "employee":
+        rows = query(
+            "SELECT e.business_id "
+            "FROM employees e "
+            "JOIN users u ON u.user_id = e.user_id "
+            "WHERE e.user_id = %s AND e.is_active = TRUE AND u.is_active = TRUE",
+            (g.user["user_id"],),
+        )
+        return set(), {r["business_id"] for r in rows}
+    return set(), set()
+
+
+# ── Public routes (FR-34) ─────────────────────────────────────────────────────
 
 @bp.route("/queues/")
 def index():
@@ -54,17 +165,23 @@ def index():
         "GROUP BY b.business_id, b.name, b.city "
         "ORDER BY open_count DESC, b.city, b.name"
     )
+    managed_ids, staff_ids = _user_accessible_business_ids()
     return render_template(
         "queues/index.html",
         open_queues=open_queues,
         businesses=businesses_with_queues,
+        managed_ids=managed_ids,
+        staff_ids=staff_ids,
     )
 
 
 @bp.route("/businesses/<int:business_id>/queues")
 def public_display(business_id):
-    """Public queue display for a business: serving ticket, waiting count, join form (FR-30, FR-34, NFR-14)."""
+    """Public queue display for a business: serving ticket, waiting count, join action (FR-30, FR-34, NFR-14)."""
     business = _get_business_or_404(business_id)
+    can_manage = _can_manage_business(business_id)
+    can_serve = _can_serve_business(business_id)
+
     queues = query(
         "SELECT q.queue_id, q.queue_date, q.max_capacity, q.status, q.avg_service_min, "
         "       COALESCE(s.name, 'All services') AS service_name, "
@@ -84,22 +201,28 @@ def public_display(business_id):
     open_queues = [q for q in queues if q["status"] == "open"]
     closed_queues = [q for q in queues if q["status"] != "open"]
 
-    # Active customers for demo join selector (replaced by session user once auth is integrated)
-    customers = query(
-        "SELECT user_id, full_name, email "
-        "FROM users "
-        "WHERE role = 'customer' AND is_active = TRUE "
-        "ORDER BY user_id "
-        "LIMIT 50"
-    )
+    # Map queue_id -> active entry for logged-in customer (if any)
+    my_entries_by_queue = {}
+    if g.user and g.user["role"] == "customer" and open_queues:
+        open_ids = [q["queue_id"] for q in open_queues]
+        placeholders = ",".join(["%s"] * len(open_ids))
+        my_rows = query(
+            f"SELECT entry_id, queue_id, ticket_no, status "
+            f"FROM queue_entries "
+            f"WHERE queue_id IN ({placeholders}) AND customer_id = %s "
+            f"  AND status IN ('waiting', 'called')",
+            tuple(open_ids) + (g.user["user_id"],),
+        )
+        my_entries_by_queue = {r["queue_id"]: r for r in my_rows}
 
-    # Waiting tickets across open queues for quick inspection (Q-09 demo link)
+    # Public board entries: only ticket_no and status for guests/customers (NFR-03 privacy);
+    # business staff/owner/admin also see customer names.
     waiting_entries = []
     if open_queues:
         open_ids = [q["queue_id"] for q in open_queues]
         placeholders = ",".join(["%s"] * len(open_ids))
         waiting_entries = query(
-            f"SELECT qe.entry_id, qe.queue_id, qe.ticket_no, qe.status, qe.joined_at, "
+            f"SELECT qe.entry_id, qe.queue_id, qe.customer_id, qe.ticket_no, qe.status, qe.joined_at, "
             f"       u.full_name AS customer_name "
             f"FROM queue_entries qe "
             f"JOIN users u ON u.user_id = qe.customer_id "
@@ -113,19 +236,44 @@ def public_display(business_id):
         b=business,
         open_queues=open_queues,
         closed_queues=closed_queues,
-        customers=customers,
         waiting_entries=waiting_entries,
+        my_entries_by_queue=my_entries_by_queue,
+        can_manage=can_manage,
+        can_serve=can_serve,
     )
 
 
+# ── Customer routes (FR-30, FR-31, FR-32) ─────────────────────────────────────
+
+@bp.route("/queues/my-tickets")
+@roles_required("customer")
+def my_tickets():
+    """List the logged-in customer's active and recent queue entries (FR-31, FR-32)."""
+    entries = query(
+        "SELECT e.entry_id, e.queue_id, e.ticket_no, e.status, e.joined_at, e.called_at, e.served_at, "
+        "       q.business_id, q.queue_date, q.avg_service_min, "
+        "       b.name AS business_name, b.city, "
+        "       COALESCE(s.name, 'All services') AS service_name, "
+        "       (SELECT COUNT(*) FROM queue_entries e2 "
+        "        WHERE e2.queue_id = e.queue_id AND e2.status = 'waiting' "
+        "          AND e2.ticket_no < e.ticket_no) AS people_ahead "
+        "FROM queue_entries e "
+        "JOIN queues q ON q.queue_id = e.queue_id "
+        "JOIN businesses b ON b.business_id = q.business_id "
+        "LEFT JOIN services s ON s.service_id = q.service_id "
+        "WHERE e.customer_id = %s "
+        "ORDER BY (e.status IN ('waiting', 'called')) DESC, e.joined_at DESC "
+        "LIMIT 50",
+        (g.user["user_id"],),
+    )
+    return render_template("queues/my_tickets.html", entries=entries)
+
+
 @bp.route("/queues/<int:queue_id>/join", methods=["POST"])
+@roles_required("customer")
 def join_queue(queue_id):
     """Customer joins an open queue that is not full and receives a unique ticket_no (FR-30, NFR-13)."""
-    customer_id_raw = request.form.get("customer_id", "").strip()
-    if not customer_id_raw.isdigit():
-        flash("Please select a valid customer account.", "danger")
-        return redirect(request.referrer or url_for("queues.index"))
-    customer_id = int(customer_id_raw)
+    customer_id = g.user["user_id"]
 
     db = get_db()
     cursor = db.cursor(dictionary=True)
@@ -149,15 +297,6 @@ def join_queue(queue_id):
             return redirect(url_for("queues.public_display", business_id=q["business_id"]))
 
         cursor.execute(
-            "SELECT user_id FROM users WHERE user_id = %s AND role = 'customer' AND is_active = TRUE",
-            (customer_id,),
-        )
-        if cursor.fetchone() is None:
-            db.rollback()
-            flash("Selected user must be an active customer.", "danger")
-            return redirect(url_for("queues.public_display", business_id=q["business_id"]))
-
-        cursor.execute(
             "SELECT entry_id, ticket_no FROM queue_entries "
             "WHERE queue_id = %s AND customer_id = %s AND status IN ('waiting', 'called') "
             "LIMIT 1",
@@ -166,7 +305,7 @@ def join_queue(queue_id):
         existing = cursor.fetchone()
         if existing is not None:
             db.rollback()
-            flash(f"Customer already holds active ticket #{existing['ticket_no']} in this queue.", "info")
+            flash(f"You already hold active ticket #{existing['ticket_no']} in this queue.", "info")
             return redirect(url_for("queues.ticket_status", entry_id=existing["entry_id"]))
 
         cursor.execute(
@@ -199,77 +338,56 @@ def join_queue(queue_id):
 
 
 @bp.route("/queues/entries/<int:entry_id>")
+@login_required
 def ticket_status(entry_id):
     """Customer's current position and estimated waiting time using Q-09 (FR-31, NFR-14, NFR-15)."""
-    entry = query(
-        "SELECT e.entry_id, e.queue_id, e.customer_id, e.ticket_no, e.status, "
-        "       e.joined_at, e.called_at, e.served_at, "
-        "       u.full_name AS customer_name, "
-        "       emp_u.full_name AS served_by_name, "
-        "       q.business_id, q.queue_date, q.status AS queue_status, q.avg_service_min, "
-        "       b.name AS business_name, "
-        "       COALESCE(s.name, 'All services') AS service_name, "
-        "       (SELECT COUNT(*) "
-        "        FROM queue_entries e2 "
-        "        WHERE e2.queue_id = e.queue_id "
-        "          AND e2.status = 'waiting' "
-        "          AND e2.ticket_no < e.ticket_no) AS people_ahead, "
-        "       (SELECT COUNT(*) "
-        "        FROM queue_entries e2 "
-        "        WHERE e2.queue_id = e.queue_id "
-        "          AND e2.status = 'waiting' "
-        "          AND e2.ticket_no < e.ticket_no) + 1 AS queue_position, "
-        "       (SELECT COUNT(*) "
-        "        FROM queue_entries e2 "
-        "        WHERE e2.queue_id = e.queue_id "
-        "          AND e2.status = 'waiting' "
-        "          AND e2.ticket_no < e.ticket_no) * q.avg_service_min AS estimated_wait_min, "
-        "       (SELECT MAX(e3.ticket_no) "
-        "        FROM queue_entries e3 "
-        "        WHERE e3.queue_id = e.queue_id "
-        "          AND e3.status = 'called') AS serving_ticket "
-        "FROM queue_entries e "
-        "JOIN queues q        ON q.queue_id = e.queue_id "
-        "JOIN businesses b    ON b.business_id = q.business_id "
-        "JOIN users u         ON u.user_id = e.customer_id "
-        "LEFT JOIN services s ON s.service_id = q.service_id "
-        "LEFT JOIN employees emp ON emp.employee_id = e.served_by "
-        "LEFT JOIN users emp_u   ON emp_u.user_id = emp.user_id "
-        "WHERE e.entry_id = %s",
-        (entry_id,),
-        one=True,
-    )
+    entry = query(_TICKET_STATUS_SQL, (entry_id,), one=True)
     if entry is None:
         abort(404)
-    return render_template("queues/ticket.html", entry=entry)
+
+    is_own_ticket = entry["customer_id"] == g.user["user_id"]
+    if not is_own_ticket and not _can_serve_business(entry["business_id"]):
+        abort(403)
+
+    return render_template("queues/ticket.html", entry=entry, is_own_ticket=is_own_ticket)
 
 
 @bp.route("/queues/entries/<int:entry_id>/leave", methods=["POST"])
+@roles_required("customer")
 def leave_queue(entry_id):
     """Customer leaves a queue before being called (FR-32)."""
     entry = query(
-        "SELECT entry_id, status FROM queue_entries WHERE entry_id = %s",
+        "SELECT entry_id, customer_id, status FROM queue_entries WHERE entry_id = %s",
         (entry_id,),
         one=True,
     )
     if entry is None:
         abort(404)
+    if entry["customer_id"] != g.user["user_id"]:
+        abort(403)
     if entry["status"] != "waiting":
         flash("Only waiting tickets can leave the queue.", "warning")
         return redirect(url_for("queues.ticket_status", entry_id=entry_id))
 
     execute(
-        "UPDATE queue_entries SET status = 'left' WHERE entry_id = %s AND status = 'waiting'",
-        (entry_id,),
+        "UPDATE queue_entries SET status = 'left' "
+        "WHERE entry_id = %s AND customer_id = %s AND status = 'waiting'",
+        (entry_id, g.user["user_id"]),
     )
     flash("You have left the queue.", "info")
     return redirect(url_for("queues.ticket_status", entry_id=entry_id))
 
 
+# ── Owner queue management & statistics (FR-29, FR-35) ────────────────────────
+
 @bp.route("/businesses/<int:business_id>/queues/manage", methods=["GET", "POST"])
+@roles_required("owner", "admin")
 def manage_queues(business_id):
     """Owner creates, edits, opens/closes, or deletes daily queues (FR-29)."""
     business = _get_business_or_404(business_id)
+    if not _can_manage_business(business_id):
+        abort(403)
+
     services = query(
         "SELECT service_id, name, duration_min "
         "FROM services "
@@ -360,12 +478,19 @@ def manage_queues(business_id):
 
 
 @bp.route("/queues/<int:queue_id>/update", methods=["POST"])
+@roles_required("owner", "admin")
 def update_queue(queue_id):
     """Owner updates queue status, max_capacity, or avg_service_min (FR-29)."""
-    q = query("SELECT queue_id, business_id, status, max_capacity, avg_service_min FROM queues WHERE queue_id = %s",
-              (queue_id,), one=True)
+    q = query(
+        "SELECT queue_id, business_id, status, max_capacity, avg_service_min "
+        "FROM queues WHERE queue_id = %s",
+        (queue_id,),
+        one=True,
+    )
     if q is None:
         abort(404)
+    if not _can_manage_business(q["business_id"]):
+        abort(403)
 
     action = request.form.get("action", "edit")
     if action == "toggle":
@@ -396,11 +521,14 @@ def update_queue(queue_id):
 
 
 @bp.route("/queues/<int:queue_id>/delete", methods=["POST"])
+@roles_required("owner", "admin")
 def delete_queue(queue_id):
     """Owner deletes a queue only if it has no entries; otherwise closes it to preserve stats (FR-29)."""
     q = query("SELECT queue_id, business_id FROM queues WHERE queue_id = %s", (queue_id,), one=True)
     if q is None:
         abort(404)
+    if not _can_manage_business(q["business_id"]):
+        abort(403)
 
     cnt_row = query("SELECT COUNT(*) AS cnt FROM queue_entries WHERE queue_id = %s", (queue_id,), one=True)
     if cnt_row["cnt"] == 0:
@@ -415,7 +543,10 @@ def delete_queue(queue_id):
     return redirect(url_for("queues.manage_queues", business_id=q["business_id"]))
 
 
+# ── Employee desk routes (FR-33) ──────────────────────────────────────────────
+
 @bp.route("/queues/<int:queue_id>/desk")
+@roles_required("employee", "owner", "admin")
 def employee_desk(queue_id):
     """Employee queue desk: call next customer, mark called customer as served or no-show (FR-33)."""
     q = query(
@@ -430,6 +561,11 @@ def employee_desk(queue_id):
     )
     if q is None:
         abort(404)
+    if not _can_serve_business(q["business_id"]):
+        abort(403)
+
+    current_employee_id = _get_employee_for_business(q["business_id"])
+    can_manage = _can_manage_business(q["business_id"])
 
     employees = query(
         "SELECT e.employee_id, u.full_name, e.job_title "
@@ -461,6 +597,8 @@ def employee_desk(queue_id):
         "queues/desk.html",
         q=q,
         employees=employees,
+        current_employee_id=current_employee_id,
+        can_manage=can_manage,
         called_entries=called_entries,
         waiting_entries=waiting_entries,
         finished_entries=list(reversed(finished_entries)),
@@ -468,14 +606,9 @@ def employee_desk(queue_id):
 
 
 @bp.route("/queues/<int:queue_id>/call-next", methods=["POST"])
+@roles_required("employee", "owner", "admin")
 def call_next(queue_id):
     """Employee calls the waiting entry with the lowest ticket_no (FR-33)."""
-    employee_id_raw = request.form.get("employee_id", "").strip()
-    if not employee_id_raw.isdigit():
-        flash("Please select an active employee.", "danger")
-        return redirect(url_for("queues.employee_desk", queue_id=queue_id))
-    employee_id = int(employee_id_raw)
-
     db = get_db()
     cursor = db.cursor(dictionary=True)
     try:
@@ -485,16 +618,32 @@ def call_next(queue_id):
             db.rollback()
             abort(404)
 
-        cursor.execute(
-            "SELECT e.employee_id FROM employees e "
-            "JOIN users u ON u.user_id = e.user_id "
-            "WHERE e.employee_id = %s AND e.business_id = %s AND e.is_active = TRUE AND u.is_active = TRUE",
-            (employee_id, q["business_id"]),
-        )
-        if cursor.fetchone() is None:
+        if not _can_serve_business(q["business_id"]):
             db.rollback()
-            flash("Selected employee must be an active staff member of this business.", "danger")
-            return redirect(url_for("queues.employee_desk", queue_id=queue_id))
+            abort(403)
+
+        if g.user["role"] == "employee":
+            employee_id = _get_employee_for_business(q["business_id"])
+            if employee_id is None:
+                db.rollback()
+                abort(403)
+        else:
+            employee_id_raw = request.form.get("employee_id", "").strip()
+            if not employee_id_raw.isdigit():
+                db.rollback()
+                flash("Please select an active employee.", "danger")
+                return redirect(url_for("queues.employee_desk", queue_id=queue_id))
+            employee_id = int(employee_id_raw)
+            cursor.execute(
+                "SELECT e.employee_id FROM employees e "
+                "JOIN users u ON u.user_id = e.user_id "
+                "WHERE e.employee_id = %s AND e.business_id = %s AND e.is_active = TRUE AND u.is_active = TRUE",
+                (employee_id, q["business_id"]),
+            )
+            if cursor.fetchone() is None:
+                db.rollback()
+                flash("Selected employee must be an active staff member of this business.", "danger")
+                return redirect(url_for("queues.employee_desk", queue_id=queue_id))
 
         cursor.execute(
             "SELECT entry_id, ticket_no FROM queue_entries "
@@ -528,15 +677,21 @@ def call_next(queue_id):
 
 
 @bp.route("/queues/entries/<int:entry_id>/status", methods=["POST"])
+@roles_required("employee", "owner", "admin")
 def mark_entry_status(entry_id):
     """Employee marks a called entry as 'served' or 'no_show' (FR-33)."""
     entry = query(
-        "SELECT entry_id, queue_id, ticket_no, status FROM queue_entries WHERE entry_id = %s",
+        "SELECT qe.entry_id, qe.queue_id, qe.ticket_no, qe.status, q.business_id "
+        "FROM queue_entries qe "
+        "JOIN queues q ON q.queue_id = qe.queue_id "
+        "WHERE qe.entry_id = %s",
         (entry_id,),
         one=True,
     )
     if entry is None:
         abort(404)
+    if not _can_serve_business(entry["business_id"]):
+        abort(403)
 
     new_status = request.form.get("status", "").strip()
     if new_status not in ("served", "no_show"):
@@ -566,9 +721,13 @@ def mark_entry_status(entry_id):
 
 
 @bp.route("/businesses/<int:business_id>/queues/stats")
+@roles_required("owner", "admin")
 def statistics(business_id):
     """Owner queue statistics: average waiting time, served count, and busiest hours using Q-10 (FR-35)."""
     business = _get_business_or_404(business_id)
+    if not _can_manage_business(business_id):
+        abort(403)
+
     start_date = request.args.get("start_date", "").strip()
     end_date = request.args.get("end_date", "").strip()
 

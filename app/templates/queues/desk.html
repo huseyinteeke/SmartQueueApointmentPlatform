@@ -9,13 +9,23 @@
         <h1 class="h3 mb-0">Employee Queue Desk &mdash; {{ q['business_name'] }}</h1>
         <small class="text-muted">Queue #{{ q['queue_id'] }} &middot; {{ q['service_name'] }} &middot; {{ q['queue_date'] }} &middot; Status: {{ q['status'] }}</small>
     </div>
+    {% if can_manage %}
     <a class="btn btn-outline-secondary" href="{{ url_for('queues.manage_queues', business_id=q['business_id']) }}">Manage Queues</a>
+    {% endif %}
 </div>
 
 <div class="card border-primary mb-4">
     <div class="card-header bg-primary text-white fw-semibold">Call Next Customer (FR-33)</div>
     <div class="card-body">
-        {% if employees %}
+        {% if current_employee_id %}
+        <form method="post" action="{{ url_for('queues.call_next', queue_id=q['queue_id']) }}" class="d-flex align-items-center gap-3">
+            <span class="text-muted">Serving as <strong>{{ g.user['full_name'] }}</strong></span>
+            <button type="submit" class="btn btn-primary" {% if not waiting_entries %}disabled{% endif %}>
+                Call Next Waiting Ticket
+                {% if waiting_entries %}(#{{ waiting_entries[0]['ticket_no'] }}){% endif %}
+            </button>
+        </form>
+        {% elif employees %}
         <form method="post" action="{{ url_for('queues.call_next', queue_id=q['queue_id']) }}" class="row g-2 align-items-end">
             <div class="col-md-6">
                 <label for="employee_id" class="form-label">Serving Employee</label>

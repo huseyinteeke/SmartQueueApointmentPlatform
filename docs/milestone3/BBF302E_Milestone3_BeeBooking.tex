@@ -486,11 +486,21 @@ businesses & owner\_\allowbreak{}id & FK & business\_\allowbreak{}owners(owner\_
 business\_\allowbreak{}hours & business\_\allowbreak{}hours\_\allowbreak{}id & PK (AUTO\_\allowbreak{}INCREMENT) & - \\ \hline
 business\_\allowbreak{}hours & business\_\allowbreak{}id, day\_\allowbreak{}of\_\allowbreak{}week & UNIQUE (composite) & - \\ \hline
 business\_\allowbreak{}hours & business\_\allowbreak{}id & FK & businesses(business\_\allowbreak{}id) \\ \hline
+queues & queue\_\allowbreak{}id & PK (AUTO\_\allowbreak{}INCREMENT) & - \\ \hline
+queues & business\_\allowbreak{}id & FK & businesses(business\_\allowbreak{}id) \\ \hline
+queues & service\_\allowbreak{}id & FK (nullable) & services(service\_\allowbreak{}id) \\ \hline
+queue\_\allowbreak{}entries & entry\_\allowbreak{}id & PK (AUTO\_\allowbreak{}INCREMENT) & - \\ \hline
+queue\_\allowbreak{}entries & queue\_\allowbreak{}id, ticket\_\allowbreak{}no & UNIQUE (composite) & - \\ \hline
+queue\_\allowbreak{}entries & queue\_\allowbreak{}id & FK & queues(queue\_\allowbreak{}id) \\ \hline
+queue\_\allowbreak{}entries & customer\_\allowbreak{}id & FK & users(user\_\allowbreak{}id) \\ \hline
+queue\_\allowbreak{}entries & served\_\allowbreak{}by & FK (nullable) & employees(employee\_\allowbreak{}id) \\ \hline
  &  &  &  \\ \hline
  &  &  &  \\ \hline
 \end{longtable}
 
 \textbf{users, business\_owners, businesses and business\_hours (Hüseyin Teke).} A user with the role owner has exactly one business\_owners row: the foreign key business\_owners.user\_id is also UNIQUE, which turns the relationship into 1:1. One owner can have many businesses (1:N) because businesses.owner\_id is a plain NOT NULL foreign key. Every business has exactly seven business\_hours rows, one per weekday. The composite UNIQUE key (business\_id, day\_of\_week) together with the CHECK on day\_of\_week (0 to 6) allows at most seven rows, and the application inserts all seven in the same transaction as the business (Section 7.2), so a business never exists with missing days. The role specialization of users (admin, owner, employee, customer) is stored in users.role; only owners and employees have an extra profile table.
+
+\textbf{queues and queue\_entries (Kerem Kavun).} A business can run many daily queues (1:N) through the NOT NULL foreign key queues.business\_id, while the optional foreign key queues.service\_id links a queue to at most one service (NULL means open to all services of the business). queue\_entries is a weak entity owned by queues: its identifying foreign key queue\_id combined with the partial key ticket\_no is enforced by the composite UNIQUE key uq\_queue\_entries\_ticket (queue\_id, ticket\_no), guaranteeing unique ticket numbers per queue (NFR-13), while entry\_id provides a single-column surrogate PK for Flask URLs. Each queue entry references exactly one customer in users(user\_id) (1:N, since Customer has no separate table) and optionally one employee in employees(employee\_id) via served\_by (NULL until called).
 
 \needspace{8\baselineskip}\subsection*{3.2 Integrity Constraints and Business Rules}
 
@@ -514,6 +524,17 @@ business\_\allowbreak{}hours (business\_\allowbreak{}id, day\_\allowbreak{}of\_\
 business\_\allowbreak{}hours.day\_\allowbreak{}of\_\allowbreak{}week & CHECK chk\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}day & Only 0 (Monday) to 6 (Sunday). \\ \hline
 business\_\allowbreak{}hours.open\_\allowbreak{}time, close\_\allowbreak{}time & CHECK chk\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}times & An open day needs both times and the closing time must be later than the opening time. \\ \hline
 business\_\allowbreak{}hours.business\_\allowbreak{}id & FK ON DELETE CASCADE & The opening hours are removed together with their business. \\ \hline
+queues.business\_\allowbreak{}id & NOT NULL, FK ON DELETE CASCADE & Every daily queue belongs to one business; queues are removed if a business without history is deleted. \\ \hline
+queues.service\_\allowbreak{}id & NULL, FK ON DELETE SET NULL & A queue may target one service or all services (NULL); deleting a service keeps the queue as a general queue. \\ \hline
+queues.max\_\allowbreak{}capacity & NOT NULL, CHECK chk\_\allowbreak{}queues\_\allowbreak{}capacity & Maximum capacity must be strictly positive (FR-29). \\ \hline
+queues.avg\_\allowbreak{}service\_\allowbreak{}min & NOT NULL DEFAULT 15, CHECK chk\_\allowbreak{}queues\_\allowbreak{}avg\_\allowbreak{}service & Estimated service duration per customer must be positive for wait-time calculations (FR-31). \\ \hline
+queues.status & ENUM('open','closed'), NOT NULL DEFAULT 'open' & Only open queues accept new tickets; queues with entries are closed instead of deleted (FR-29, FR-30). \\ \hline
+queue\_\allowbreak{}entries (queue\_\allowbreak{}id, ticket\_\allowbreak{}no) & UNIQUE (uq\_\allowbreak{}queue\_\allowbreak{}entries\_\allowbreak{}ticket) & Prevents duplicate ticket numbers inside the same queue even under concurrent joins (NFR-13). \\ \hline
+queue\_\allowbreak{}entries.ticket\_\allowbreak{}no & NOT NULL, CHECK chk\_\allowbreak{}queue\_\allowbreak{}entries\_\allowbreak{}ticket & Ticket numbers start at 1 and must be strictly positive. \\ \hline
+queue\_\allowbreak{}entries.status & ENUM('waiting','called','served','left','no\_\allowbreak{}show'), DEFAULT 'waiting' & Tracks the full ticket lifecycle from joining to leaving, being called, served or marked no-show (FR-30 to FR-33). \\ \hline
+queue\_\allowbreak{}entries.queue\_\allowbreak{}id & NOT NULL, FK ON DELETE CASCADE & Weak-entity identifying reference: entries belong to one queue and cascade if an empty/test queue is deleted. \\ \hline
+queue\_\allowbreak{}entries.customer\_\allowbreak{}id & NOT NULL, FK ON DELETE RESTRICT & Preserves queue history and statistics; user accounts are anonymized rather than physically deleted (FR-03, FR-35). \\ \hline
+queue\_\allowbreak{}entries.served\_\allowbreak{}by & NULL, FK ON DELETE SET NULL & Remains NULL until an employee calls the ticket; removing an employee preserves historical queue entries. \\ \hline
  &  &  \\ \hline
  &  &  \\ \hline
 \end{longtable}
@@ -534,6 +555,14 @@ business\_\allowbreak{}hours UNIQUE day & INSERT a second Monday row (Test 5) & 
 chk\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}day & INSERT with day\_\allowbreak{}of\_\allowbreak{}week = 7 (Test 6) & Insertion rejected & Error 3819, check constraint violated \\ \hline
 chk\_\allowbreak{}business\_\allowbreak{}hours\_\allowbreak{}times & UPDATE an open day to 18:00 to 09:00 (Test 7) & Update rejected & Error 3819, check constraint violated \\ \hline
 business\_\allowbreak{}hours ON DELETE CASCADE & DELETE a new business that has 7 hour rows (Test 8) & Hour rows deleted with the business & 7 rows before, 0 rows after the DELETE \\ \hline
+chk\_\allowbreak{}queues\_\allowbreak{}capacity & INSERT a queue with max\_\allowbreak{}capacity = 0 (Test Q1) & Insertion rejected & Error 3819, check constraint chk\_\allowbreak{}queues\_\allowbreak{}capacity violated \\ \hline
+chk\_\allowbreak{}queues\_\allowbreak{}avg\_\allowbreak{}service & INSERT a queue with avg\_\allowbreak{}service\_\allowbreak{}min = 0 (Test Q2) & Insertion rejected & Error 3819, check constraint chk\_\allowbreak{}queues\_\allowbreak{}avg\_\allowbreak{}service violated \\ \hline
+fk\_\allowbreak{}queues\_\allowbreak{}business & INSERT a queue for nonexistent business\_\allowbreak{}id 999999 (Test Q3) & Insertion rejected & Error 1452, foreign key fk\_\allowbreak{}queues\_\allowbreak{}business fails \\ \hline
+uq\_\allowbreak{}queue\_\allowbreak{}entries\_\allowbreak{}ticket & INSERT a second entry with ticket\_\allowbreak{}no = 1 in queue 30 (Test Q4) & Insertion rejected & Error 1062, duplicate entry '30-1' for uq\_\allowbreak{}queue\_\allowbreak{}entries\_\allowbreak{}ticket \\ \hline
+chk\_\allowbreak{}queue\_\allowbreak{}entries\_\allowbreak{}ticket & INSERT an entry with ticket\_\allowbreak{}no = 0 (Test Q5) & Insertion rejected & Error 3819, check constraint chk\_\allowbreak{}queue\_\allowbreak{}entries\_\allowbreak{}ticket violated \\ \hline
+fk\_\allowbreak{}queue\_\allowbreak{}entries\_\allowbreak{}customer RESTRICT & DELETE a customer user referenced by queue\_\allowbreak{}entries (Test Q6) & Deletion rejected & Error 1451, parent row cannot be deleted (fk\_\allowbreak{}queue\_\allowbreak{}entries\_\allowbreak{}customer) \\ \hline
+fk\_\allowbreak{}queues\_\allowbreak{}service SET NULL & DELETE a temporary service referenced by a test queue (Test Q7) & Queue stays, service\_\allowbreak{}id becomes NULL & service\_\allowbreak{}id = NULL after DELETE \\ \hline
+fk\_\allowbreak{}queue\_\allowbreak{}entries\_\allowbreak{}queue CASCADE & DELETE a temporary queue that has 2 entries (Test Q8) & Child entries deleted with the queue & 2 rows before, 0 rows after DELETE \\ \hline
  &  &  &  \\ \hline
  &  &  &  \\ \hline
 \end{longtable}
@@ -585,6 +614,53 @@ mysql> ROLLBACK;
 \end{verbatim}
 \endgroup
 
+\textbf{Evidence for queues and queue\_entries (Kerem Kavun).} The eight constraint tests below were run as smartqueue\_app inside rolled-back transactions on the populated database, leaving no test rows behind.
+
+\needspace{4\baselineskip}
+\textbf{Figure 1b: constraint tests for queues and queue\_entries}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+-- Test Q1 (chk_queues_capacity)
+mysql> INSERT INTO queues (business_id, queue_date, max_capacity) VALUES (1, CURDATE(), 0);
+ERROR 3819 (HY000): Check constraint 'chk_queues_capacity' is violated.
+
+-- Test Q2 (chk_queues_avg_service)
+mysql> INSERT INTO queues (business_id, queue_date, max_capacity, avg_service_min) VALUES (1, CURDATE(), 20, 0);
+ERROR 3819 (HY000): Check constraint 'chk_queues_avg_service' is violated.
+
+-- Test Q3 (fk_queues_business)
+mysql> INSERT INTO queues (business_id, queue_date, max_capacity) VALUES (999999, CURDATE(), 20);
+ERROR 1452 (23000): Cannot add or update a child row: a foreign key constraint fails (`smartqueue`.`queues`, CONSTRAINT `fk_queues_business` ...)
+
+-- Test Q4 (uq_queue_entries_ticket)
+mysql> INSERT INTO queue_entries (queue_id, customer_id, ticket_no) VALUES (30, 500, 1);
+ERROR 1062 (23000): Duplicate entry '30-1' for key 'queue_entries.uq_queue_entries_ticket'
+
+-- Test Q5 (chk_queue_entries_ticket)
+mysql> INSERT INTO queue_entries (queue_id, customer_id, ticket_no) VALUES (30, 500, 0);
+ERROR 3819 (HY000): Check constraint 'chk_queue_entries_ticket' is violated.
+
+-- Test Q6 (fk_queue_entries_customer ON DELETE RESTRICT)
+mysql> -- inserted temporary customer @tmp_uid and a queue_entries row for @tmp_uid
+mysql> DELETE FROM users WHERE user_id = @tmp_uid;
+ERROR 1451 (23000): Cannot delete or update a parent row: a foreign key constraint fails (`smartqueue`.`queue_entries`, CONSTRAINT `fk_queue_entries_customer` ...)
+
+-- Test Q7 (fk_queues_service ON DELETE SET NULL)
+mysql> -- inserted temporary service @tmp_sid referenced by queue @tmp_qid
+mysql> DELETE FROM services WHERE service_id = @tmp_sid;
+mysql> SELECT service_id FROM queues WHERE queue_id = @tmp_qid;   -- NULL
+
+-- Test Q8 (fk_queue_entries_queue ON DELETE CASCADE)
+mysql> -- inserted temporary queue @tmp_qid with 2 queue_entries rows
+mysql> SELECT COUNT(*) FROM queue_entries WHERE queue_id = @tmp_qid;   -- 2
+mysql> DELETE FROM queues WHERE queue_id = @tmp_qid;
+mysql> SELECT COUNT(*) FROM queue_entries WHERE queue_id = @tmp_qid;   -- 0
+mysql> ROLLBACK;
+\end{verbatim}
+\endgroup
+
 \section*{4. Data Population and Consistency [10 Points]}
 
 \needspace{8\baselineskip}\subsection*{4.1 Data Sources and Population Methods}
@@ -599,11 +675,15 @@ users & Python Faker (tr\_\allowbreak{}TR) for Turkish names and phone numbers; 
 business\_\allowbreak{}owners & Faker company names and unique 10-digit tax numbers; 66 verified, 14 waiting for verification & 30 & 80 \\ \hline
 businesses & Real places from OpenStreetMap (Overpass API, ODbL): name, address, phone. Owner, description and status are generated & 30 & 120 \\ \hline
 business\_\allowbreak{}hours & OpenStreetMap opening\_\allowbreak{}hours where it can be read; otherwise typical hours for the business type & 210 & 840 \\ \hline
+queues & Generated daily queues via \texttt{seed\_queues()} for 20 businesses over 30 open days each (317 service-specific, 283 general; 20 open today, 580 closed) & 300 & 600 \\ \hline
+queue\_\allowbreak{}entries & Generated arrivals during business opening hours via \texttt{seed\_queues()} with sequential ticket numbers, realistic midday peak and same-business serving staff & 4,500 & 8,939 \\ \hline
  &  &  &  \\ \hline
  &  &  &  \\ \hline
 \end{longtable}
 
 \textbf{users, business\_owners, businesses and business\_hours (Hüseyin Teke).} users has 1,941 rows: 1 admin, 80 owners, 360 employees and 1,500 customers, 10 of them generated as deleted (anonymized) accounts. The data set is larger than planned in M2 (about 600 users and 30 businesses). We increased it so that search, the statistics pages and the complex queries run on a realistic amount of data, and so that the performance requirement NFR-04 (a few thousand records) can be checked; the sizes are constants at the top of faker\_worker.py. The other change from the M2 plan is the source of businesses and business\_hours. M2 planned generated names such as "Kuaför Ayşe". In M3 we used real businesses from OpenStreetMap instead, so names, addresses and phone numbers look like real data. The script Dataset\_insert/osm\_fetch.py downloaded 3,980 hairdressers, barbers, beauty centers, repair shops, car services, tailors and photographers in the six project cities through the public Overpass API (\url{https://overpass-api.de}) and saved them to Dataset\_insert/data/osm\_businesses.json. The seed script selects 120 of them, 20 per category, spread over the six cities (Ankara 27, İstanbul 27, Antalya 24, Bursa 17, İzmir 17, Eskişehir 8; Eskişehir has the fewest places in OpenStreetMap). Data © OpenStreetMap contributors, available under the Open Database License (\url{https://www.openstreetmap.org/copyright}). Users, appointments, reviews and queue data are still generated with Faker, because real personal data cannot be used. The reviews and ratings of the real businesses are therefore not real.
+
+\textbf{queues and queue\_entries (Kerem Kavun).} In line with the larger M3 dataset, QUEUE\_BUSINESSES in Dataset\_insert/faker\_worker.py was raised from 10 to 20 while keeping QUEUE\_DAYS = 30. This yields 600 daily queues (317 tied to a single active service of that business and 283 general queues with service\_id = NULL) and 8,939 queue entries (6,835 served, 1,125 no\_show, 851 left, 108 waiting and 20 currently called across today's 20 open queues). Past queues weight arrivals slightly toward midday and afternoon hours so that busiest-hour analytics (Q-10) show realistic peak periods, while today's 20 open queues contain live called and waiting tickets so public displays, Q-09 position tracking and employee call-next flows work immediately after seeding.
 
 \needspace{8\baselineskip}\subsection*{4.2 Data Population Implementation}
 
@@ -664,6 +744,28 @@ for owner, (btype, city, name, address, phone, osm_hours) in zip(slots, rows):
 sql = ('INSERT INTO business_hours (business_id, day_of_week, open_time, close_time, is_closed) '
        'VALUES (%s, %s, %s, %s, %s)')
 insert_many(cur, sql, rows)
+\end{verbatim}
+\endgroup
+
+\textbf{queues and queue\_entries (Kerem Kavun).} In Dataset\_insert/faker\_worker.py, \texttt{seed\_queues()} walks backwards from today to collect 30 open weekdays per selected business using the already-seeded opening hours map, inserts each queue row with \texttt{insert\_one()}, generates 10--20 chronological arrivals strictly below \texttt{max\_capacity} with sequential \texttt{ticket\_no} starting at 1, assigns a same-business employee for called/served/no\_show entries, and batch-inserts all 8,939 entries with \texttt{insert\_many()}.
+
+\needspace{4\baselineskip}
+\textbf{Dataset\_insert/faker\_worker.py: seed\_queues() excerpt}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+q_sql = ('INSERT INTO queues (business_id, service_id, queue_date, max_capacity, status, '
+         'avg_service_min, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s)')
+e_sql = ('INSERT INTO queue_entries (queue_id, customer_id, ticket_no, status, joined_at, '
+         'called_at, served_at, served_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)')
+...
+qid = insert_one(cur, q_sql, (bid, service_id, qdate, max_capacity, q_status, avg_service_min, created_at))
+for idx, arr_min in enumerate(arrival_offsets):
+    ticket_no = idx + 1
+    ...
+    entry_rows.append((qid, cid, ticket_no, status, joined_at, called_at, served_at, served_by))
+insert_many(cur, e_sql, entry_rows)
 \end{verbatim}
 \endgroup
 
@@ -758,6 +860,37 @@ SELECT role, COUNT(*) AS users, SUM(is_active) AS active FROM users GROUP BY rol
 | employee | 360   | 360    |
 | customer | 1500  | 1490   |
 +----------+-------+--------+
+\end{verbatim}
+\endgroup
+
+\textbf{queues and queue\_entries (Kerem Kavun).} Output 6b shows five of today's 20 open queues joined with businesses, services and queue\_entries, confirming that each open queue has an active serving ticket and waiting customers below max\_capacity. Output 6c runs six consistency assertions across all 600 queues and 8,939 entries; all six return 0, proving that timestamps follow joined\_at \textless{} called\_at \textless{} served\_at, queue capacity is never exceeded, every served\_by employee and optional service\_id belongs to the queue's own business, and every queue entry references a user with role customer.
+
+\needspace{4\baselineskip}
+\textbf{Output 6b: sample open queues with serving ticket and waiting counts}
+\nopagebreak
+
+\begingroup\fontsize{6.2}{7.2}\selectfont
+\begin{verbatim}
++----------+---------------------------------------+------------------+------------+--------+-----+---------+---------+---------+
+| queue_id | business_name                         | service_name     | queue_date | status | cap | entries | waiting | serving |
++----------+---------------------------------------+------------------+------------+--------+-----+---------+---------+---------+
+| 30       | Stüdyo Nakkaş                         | Takip Seansı     | 2026-12-11 | open   | 33  | 16      | 4       | 12      |
+| 60       | İstanbul Hatırası Fotoğraf Merkezi    | Takip Seansı     | 2026-12-11 | open   | 30  | 19      | 4       | 15      |
+| 90       | İzmir Düğün Fotoğrafçısı - VAWED      | Bireysel Görüşme | 2026-12-11 | open   | 38  | 18      | 6       | 12      |
+| 120      | Necmi Elektronik Yetkili Teknik Servis| All services     | 2026-12-11 | open   | 25  | 14      | 5       | 9       |
+| 150      | gamze baran elegant                   | All services     | 2026-12-11 | open   | 45  | 15      | 7       | 8       |
++----------+---------------------------------------+------------------+------------+--------+-----+---------+---------+---------+
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{Output 6c: consistency checks on queues and queue\_entries (all must be 0)}
+\nopagebreak
+
+\begingroup\fontsize{6.2}{7.2}\selectfont
+\begin{verbatim}
+called_before_or_at_join = 0   | served_before_or_at_call = 0 | capacity_exceeded = 0
+served_by_wrong_business = 0   | service_wrong_business   = 0 | non_customer_entry = 0
 \end{verbatim}
 \endgroup
 
@@ -983,6 +1116,13 @@ Update the hours of one day & FR-05 & business\_\allowbreak{}hours & UPDATE & ap
 Delete a business (deactivate if it has history) & FR-04 & businesses, appointments, services, queues & SELECT EXISTS, DELETE /\allowbreak{} UPDATE & app/\allowbreak{}businesses.py \\ \hline
 Delete own account (anonymize) & FR-03 & users & UPDATE & app/\allowbreak{}users.py \\ \hline
 Verify an owner & FR-07 & business\_\allowbreak{}owners & UPDATE & app/\allowbreak{}admin.py \\ \hline
+Create, update, close or delete a queue & FR-29 & queues, queue\_\allowbreak{}entries, services & SELECT, INSERT, UPDATE, DELETE & app/\allowbreak{}queues.py \\ \hline
+Join an open queue (atomic ticket) & FR-30, NFR-13 & queues, queue\_\allowbreak{}entries & SELECT FOR UPDATE, INSERT (transaction) & app/\allowbreak{}queues.py \\ \hline
+Q-09: Position and estimated wait time & FR-31, NFR-15 & queue\_\allowbreak{}entries, queues, businesses, services, users, employees & SELECT (correlated subqueries, JOINs) & app/\allowbreak{}queues.py \\ \hline
+Leave a queue before being called & FR-32 & queue\_\allowbreak{}entries & UPDATE & app/\allowbreak{}queues.py \\ \hline
+Call next customer and mark served/\allowbreak{}no-show & FR-33 & queue\_\allowbreak{}entries, queues, employees & SELECT FOR UPDATE, UPDATE & app/\allowbreak{}queues.py \\ \hline
+Public queue display & FR-34 & queues, businesses, services, queue\_\allowbreak{}entries & SELECT (LEFT JOIN, GROUP BY) & app/\allowbreak{}queues.py \\ \hline
+Q-10: Queue statistics and busiest hours & FR-35 & queues, queue\_\allowbreak{}entries, businesses, business\_\allowbreak{}owners & SELECT (JOIN, AVG, TIMESTAMPDIFF, GROUP BY HOUR) & app/\allowbreak{}queues.py \\ \hline
  &  &  &  &  \\ \hline
  &  &  &  &  \\ \hline
 \end{longtable}
@@ -1077,6 +1217,55 @@ except Exception:
     raise
 finally:
     cur.close()
+\end{verbatim}
+\endgroup
+
+\textbf{Examples by Kerem Kavun.} Q-09 is stored as \texttt{\_TICKET\_STATUS\_SQL} in app/queues.py (mirroring sql/queries/q09\_queue\_position\_wait\_time.sql) and uses correlated subqueries over the composite index uq\_queue\_entries\_ticket (queue\_id, ticket\_no) to compute people\_ahead, queue\_position and estimated\_wait\_min in milliseconds (NFR-15). Q-10 runs in \texttt{statistics()} (mirroring sql/queries/q10\_queue\_statistics.sql) to compute average waiting time via \texttt{TIMESTAMPDIFF(MINUTE, joined\_at, called\_at)}, served counts and busiest hours grouped by \texttt{HOUR(joined\_at)}.
+
+\needspace{4\baselineskip}
+\textbf{Q-09 in app/queues.py (\_TICKET\_STATUS\_SQL)}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+SELECT e.entry_id, e.queue_id, e.customer_id, e.ticket_no, e.status,
+       q.avg_service_min, b.name AS business_name,
+       COALESCE(s.name, 'All services') AS service_name,
+       (SELECT COUNT(*) FROM queue_entries e2
+        WHERE e2.queue_id = e.queue_id AND e2.status = 'waiting'
+          AND e2.ticket_no < e.ticket_no) AS people_ahead,
+       (SELECT COUNT(*) FROM queue_entries e2
+        WHERE e2.queue_id = e.queue_id AND e2.status = 'waiting'
+          AND e2.ticket_no < e.ticket_no) + 1 AS queue_position,
+       (SELECT COUNT(*) FROM queue_entries e2
+        WHERE e2.queue_id = e.queue_id AND e2.status = 'waiting'
+          AND e2.ticket_no < e.ticket_no) * q.avg_service_min AS estimated_wait_min
+FROM queue_entries e
+JOIN queues q        ON q.queue_id = e.queue_id
+JOIN businesses b    ON b.business_id = q.business_id
+LEFT JOIN services s ON s.service_id = q.service_id
+WHERE e.entry_id = %s
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{Q-10 busiest hours query in app/queues.py (statistics)}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+SELECT HOUR(qe.joined_at) AS arrival_hour,
+       COUNT(qe.entry_id) AS total_arrivals,
+       COALESCE(SUM(qe.status = 'served'), 0) AS served_count,
+       ROUND(AVG(CASE WHEN qe.status = 'served' AND qe.called_at IS NOT NULL
+                      THEN TIMESTAMPDIFF(MINUTE, qe.joined_at, qe.called_at) END), 1) AS avg_wait_min
+FROM queues q
+JOIN businesses b      ON b.business_id = q.business_id
+JOIN business_owners o ON o.owner_id = b.owner_id
+JOIN queue_entries qe  ON qe.queue_id = q.queue_id
+WHERE q.business_id = %s
+GROUP BY HOUR(qe.joined_at)
+ORDER BY total_arrivals DESC, arrival_hour ASC
 \end{verbatim}
 \endgroup
 
@@ -1176,6 +1365,44 @@ mysql> SELECT user_id, full_name, email, role, is_active, LEFT(password_hash, 20
 
 The INSERT made by the register route is visible in MySQL, and the password is stored only as a scrypt hash generated by Werkzeug. The test account was deleted after the check.
 
+\textbf{Evidence by Kerem Kavun.} The outputs below were captured by calling the Flask queue endpoints on the populated smartqueue database through the Flask test client with real authenticated sessions.
+
+\needspace{4\baselineskip}
+\textbf{Output 10b: POST /queues/30/join and GET /queues/entries/8946 as a logged-in customer (FR-30, FR-31, Q-09)}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+POST /queues/30/join           (logged in as customer) -> 302 /queues/entries/8946 ("Joined queue! Your ticket number is #17.")
+GET  /queues/entries/8946      (Q-09 live page)        -> Ticket #17 | Position 5 | People Ahead 4 | Est. Wait 180 min
+GET  /queues/entries/8946      (different customer)    -> 403 Forbidden (NFR-01, NFR-03)
+POST /queues/entries/8946/leave (same customer)        -> 302 /queues/entries/8946 ("You have left the queue.")
+
+mysql> SELECT entry_id, queue_id, ticket_no, status FROM queue_entries WHERE entry_id = 8946;
+8946 | 30 | 17 | waiting   (updated to 'left' after POST /leave)
+\end{verbatim}
+\endgroup
+
+\needspace{4\baselineskip}
+\textbf{Output 10c: GET /businesses/1/queues/stats as the business owner (FR-35, Q-10)}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+Queue Statistics -- Stüdyo Nakkaş (business_id = 1)
+Total queues: 30 | Total entries: 448 | Served: 349 | No-show: 57 | Left: 37
+Avg waiting time: 19.5 min | Actual avg service time: 45.7 min
+
++---------------+----------+--------+----------------+
+| Arrival Hour  | Arrivals | Served | Avg Wait (min) |
++---------------+----------+--------+----------------+
+| 18:00 - 18:59 | 239      | 180    | 20.0           |
+| 17:00 - 17:59 | 169      | 135    | 19.1           |
+| 19:00 - 19:59 | 40       | 34     | 18.9           |
++---------------+----------+--------+----------------+
+\end{verbatim}
+\endgroup
+
 \textcolor{guidegray}{\textit{[Insert screenshots or application outputs with brief explanations here.]}}\textcolor{guidegray}{\textit{]}}
 
 \section*{7. Flask Routes and Application Endpoints [20 Points]}
@@ -1207,11 +1434,26 @@ The INSERT made by the register route is visible in MySQL, and the password is s
 /\allowbreak{}admin/\allowbreak{}users/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}active & POST & set\_\allowbreak{}user\_\allowbreak{}active() & FR-07 & UPDATE & Implemented \\ \hline
 /\allowbreak{}admin/\allowbreak{}users/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}role & POST & change\_\allowbreak{}role() & FR-07 & UPDATE, INSERT & Partly (see Section 9.1) \\ \hline
 /\allowbreak{}health & GET & health() & - & SELECT & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{} & GET & queues.index() & FR-34 & SELECT & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}queues & GET & public\_\allowbreak{}display() & FR-30, FR-34 & SELECT & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{}my-tickets & GET & my\_\allowbreak{}tickets() & FR-31, FR-32 & SELECT & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}join & POST & join\_\allowbreak{}queue() & FR-30, NFR-13 & SELECT FOR UPDATE, INSERT & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{}entries/\allowbreak{}\textless{}id\textgreater{} & GET & ticket\_\allowbreak{}status() & FR-31 (Q-09) & SELECT (subqueries) & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{}entries/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}leave & POST & leave\_\allowbreak{}queue() & FR-32 & UPDATE & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}queues/\allowbreak{}manage & GET, POST & manage\_\allowbreak{}queues() & FR-29 & SELECT, INSERT & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}update & POST & update\_\allowbreak{}queue() & FR-29 & SELECT, UPDATE & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}delete & POST & delete\_\allowbreak{}queue() & FR-29 & SELECT, DELETE /\allowbreak{} UPDATE & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}desk & GET & employee\_\allowbreak{}desk() & FR-33 & SELECT & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}call-next & POST & call\_\allowbreak{}next() & FR-33 & SELECT FOR UPDATE, UPDATE & Implemented \\ \hline
+/\allowbreak{}queues/\allowbreak{}entries/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}status & POST & mark\_\allowbreak{}entry\_\allowbreak{}status() & FR-33 & SELECT, UPDATE & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}queues/\allowbreak{}stats & GET & statistics() & FR-35 (Q-10) & SELECT (GROUP BY HOUR) & Implemented \\ \hline
  &  &  &  &  &  \\ \hline
  &  &  &  &  &  \\ \hline
 \end{longtable}
 
 \textbf{Routes by Hüseyin Teke.} Pages that change data need a login. The decorators login\_required and roles\_required in app/auth.py redirect anonymous users to the login page and return 403 for the wrong role (NFR-01). Owners can edit and delete only their own businesses, and users can edit only their own profile; the admin can do both.
+
+\textbf{Routes by Kerem Kavun.} Public queue displays (/queues/ and /businesses/\textless{}id\textgreater{}/queues) are open to guests without leaking customer names (NFR-03) and auto-refresh every 10 seconds (NFR-14). Joining and leaving queues require a logged-in customer; ticket status pages are restricted to the ticket's own customer or staff/owner of that business; employee desk endpoints verify active employment at that business (or ownership/admin); queue management and Q-10 statistics verify ownership through business\_owners.user\_id (NFR-01).
 
 \needspace{8\baselineskip}\subsection*{7.2 Route Implementation Examples}
 
@@ -1301,6 +1543,51 @@ def delete(business_id):
 \end{verbatim}
 \endgroup
 
+\textbf{Examples by Kerem Kavun.} Joining a queue (FR-30, NFR-13) runs inside a single InnoDB transaction that locks the parent queue row with \texttt{SELECT ... FOR UPDATE}, checks open status, duplicate active tickets and \texttt{max\_capacity}, and assigns \texttt{COALESCE(MAX(ticket\_no), 0) + 1}. Deleting a queue (FR-29) removes only empty queues and closes non-empty queues so historical statistics (FR-35) remain intact.
+
+\needspace{4\baselineskip}
+\textbf{FR-30 / NFR-13 transactional join in app/queues.py}
+\nopagebreak
+
+\begingroup\fontsize{6.5}{7.5}\selectfont
+\begin{verbatim}
+@bp.route("/queues/<int:queue_id>/join", methods=["POST"])
+@roles_required("customer")
+def join_queue(queue_id):
+    customer_id = g.user["user_id"]
+    db = get_db()
+    cursor = db.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT queue_id, business_id, status, max_capacity FROM queues "
+            "WHERE queue_id = %s FOR UPDATE", (queue_id,))
+        q = cursor.fetchone()
+        if q is None:
+            db.rollback(); abort(404)
+        if q["status"] != "open":
+            db.rollback(); flash("This queue is currently closed.", "warning")
+            return redirect(url_for("queues.public_display", business_id=q["business_id"]))
+        cursor.execute(
+            "SELECT COUNT(*) AS cnt, COALESCE(MAX(ticket_no), 0) AS max_ticket "
+            "FROM queue_entries WHERE queue_id = %s", (queue_id,))
+        agg = cursor.fetchone()
+        if agg["cnt"] >= q["max_capacity"]:
+            db.rollback(); flash("This queue has reached its maximum capacity.", "warning")
+            return redirect(url_for("queues.public_display", business_id=q["business_id"]))
+        next_ticket = agg["max_ticket"] + 1
+        cursor.execute(
+            "INSERT INTO queue_entries (queue_id, customer_id, ticket_no, status) "
+            "VALUES (%s, %s, %s, 'waiting')", (queue_id, customer_id, next_ticket))
+        entry_id = cursor.lastrowid
+        db.commit()
+        return redirect(url_for("queues.ticket_status", entry_id=entry_id))
+    except mysql.connector.Error:
+        db.rollback(); raise
+    finally:
+        cursor.close()
+\end{verbatim}
+\endgroup
+
 \textcolor{guidegray}{\textit{[Insert route code and explanations here]}}
 
 \needspace{8\baselineskip}\subsection*{7.3 Application Flow and Functionality}
@@ -1340,6 +1627,37 @@ POST /businesses/1/delete        has appointments     -> deactivated instead of 
 
 All changes made by these tests were undone by re-running the seed script.
 
+\textbf{Flows by Kerem Kavun.}
+
+\textbf{Flow Q1, public display, transactional join, live position and leave (FR-30 to FR-32, FR-34, Q-09, NFR-13, NFR-14).} A guest or customer opens GET /businesses/1/queues to see the currently serving ticket and waiting count (auto-refreshing every 10 seconds). After logging in as a customer, clicking Join Queue sends POST /queues/30/join, which locks queue 30 with FOR UPDATE, checks capacity and inserts ticket \#17. Flask redirects to GET /queues/entries/8946, which executes Q-09 and displays position 5, 4 people ahead and 180 minutes estimated wait (Output 10b). Clicking Leave Queue sends POST /queues/entries/8946/leave, updating status to 'left'.
+
+\textbf{Flow Q2, employee queue desk (FR-33).} An active employee of the business opens GET /queues/30/desk and clicks Call Next Waiting Ticket. POST /queues/30/call-next locks the waiting entry with the lowest ticket\_no via FOR UPDATE and updates status = 'called', called\_at = NOW() and served\_by = employee\_id. Clicking Mark Served sends POST /queues/entries/\textless{}id\textgreater{}/status with status=served, setting served\_at = NOW().
+
+\textbf{Flow Q3, owner queue management and statistics (FR-29, FR-35, Q-10).} The business owner opens GET /businesses/1/queues/manage, creates a new daily queue via POST, toggles status or updates capacity via POST /queues/\textless{}id\textgreater{}/update, and tests POST /queues/\textless{}id\textgreater{}/delete (an empty queue is deleted; a queue with entries is closed instead). Opening GET /businesses/1/queues/stats executes Q-10 and displays average wait time, served count and busiest hours (Output 10c).
+
+\needspace{4\baselineskip}
+\textbf{Functional and RBAC tests of queue routes (Flask test client, populated database)}
+\nopagebreak
+
+\begingroup\fontsize{6.0}{6.9}\selectfont
+\begin{verbatim}
+GET  /businesses/1/queues             guest                  -> 200 Public Queue Display (no customer names)
+GET  /businesses/1/queues/manage      guest                  -> 302 /auth/login?next=/businesses/1/queues/manage
+GET  /businesses/1/queues/stats       customer               -> 403 Forbidden
+POST /queues/30/join                  customer               -> 302 /queues/entries/8946 (ticket #17, Q-09 pos 5)
+GET  /queues/entries/8946             different customer     -> 403 Forbidden (NFR-03 privacy)
+POST /queues/entries/8946/leave       same customer          -> 302 "You have left the queue." (status='left')
+GET  /queues/30/desk                  employee of other biz  -> 403 Forbidden
+POST /queues/30/call-next             employee of biz 1      -> 302 "Called ticket #13." (served_by=1)
+POST /queues/entries/<id>/status      employee (served)      -> 302 "Ticket #13 marked as served."
+GET  /businesses/1/queues/manage      owner of other biz     -> 403 Forbidden
+POST /businesses/1/queues/manage      owner of biz 1         -> 302 "Daily queue created."
+POST /queues/<empty_id>/delete        owner of biz 1         -> 302 "Empty queue deleted."
+POST /queues/30/delete                owner of biz 1         -> 302 "closed instead of deleted" (has entries)
+GET  /businesses/1/queues/stats       owner of biz 1         -> 200 Q-10 summary & busiest hours
+\end{verbatim}
+\endgroup
+
 \textcolor{guidegray}{\textit{[Insert application flow and functionality evidence here]}}
 
 \section*{8. Progress Report and Evidence [5 Points]}
@@ -1364,7 +1682,7 @@ Hüseyin Teke & users, business\_\allowbreak{}owners, businesses, business\_\all
 Efe Karan Hacımustafaoğlu &  &  &  \\ \hline
 Daniel Ikeoluwa Akosile &  &  &  \\ \hline
 Yunus Kaan Öztürk &  &  &  \\ \hline
-Kerem Kavun &  &  &  \\ \hline
+Kerem Kavun & queues, queue\_\allowbreak{}entries /\allowbreak{} FR-29 to FR-35, NFR-13 to NFR-15, Q-09, Q-10 & Implemented \texttt{seed\_queues()} in faker\_\allowbreak{}worker.py (600 queues, 8,939 entries); wrote CRUD SQL scripts (sql/\allowbreak{}crud/\allowbreak{}queues.sql, queue\_\allowbreak{}entries.sql) and complex queries (q09\_\allowbreak{}queue\_\allowbreak{}position\_\allowbreak{}wait\_\allowbreak{}time.sql, q10\_\allowbreak{}queue\_\allowbreak{}statistics.sql); implemented Flask blueprint app/\allowbreak{}queues.py (13 routes) and 7 Bootstrap templates covering public display with 10s auto-refresh, transactional join (FOR UPDATE), live Q-09 ticket tracking, customer leave, my-tickets list, employee call-next/\allowbreak{}served/\allowbreak{}no-show desk, owner queue CRUD with safe close, Q-10 statistics with date filters, and role/\allowbreak{}ownership checks integrated with app/\allowbreak{}auth.py & Live concurrency stress test for NFR-13 and latency benchmark for NFR-15 (\textless{} 1s with 100 waiting entries) in Milestone 4; final UI polish and demo documentation \\ \hline
 \end{longtable}
 
 \needspace{8\baselineskip}\subsection*{9.2 Development Evidence}
@@ -1379,7 +1697,7 @@ Hüseyin Teke & huseyinteeke & Repository setup, schema, seed framework and Open
 Efe Karan Hacımustafaoğlu & chiEFE06 &  \\ \hline
 Daniel Ikeoluwa Akosile & Daniel Akosile &  \\ \hline
 Yunus Kaan Öztürk & kaanyunus-ozturk &  \\ \hline
-Kerem Kavun & KeremKavun &  \\ \hline
+Kerem Kavun & KeremKavun & Queue seed data (\texttt{seed\_queues()}), queue CRUD and Q-09/\allowbreak{}Q-10 SQL scripts, Flask \texttt{app/\allowbreak{}queues.py} blueprint, templates, auth/\allowbreak{}RBAC integration and Milestone 3 queue documentation \\ \hline
 \end{longtable}
 
 \section*{10. Pre-Submission Checklist}

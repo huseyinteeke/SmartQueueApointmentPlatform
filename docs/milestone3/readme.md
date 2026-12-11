@@ -106,6 +106,19 @@ python -m Dataset_insert.faker_worker --reset
 | `POST /admin/owners/<id>/verify` | `admin`               |
 | `POST /admin/users/<id>/active`  | `admin`               |
 | `POST /admin/users/<id>/role`    | `admin`               |
+| `GET /queues/`             | Public                        |
+| `GET /businesses/<id>/queues` | Public (names hidden from guests) |
+| `GET /queues/my-tickets`   | `customer`                    |
+| `POST /queues/<id>/join`   | `customer`                    |
+| `GET /queues/entries/<id>` | Ticket's customer, business staff/owner, or `admin` |
+| `POST /queues/entries/<id>/leave` | Ticket's `customer`    |
+| `GET/POST /businesses/<id>/queues/manage` | Owner of that business or `admin` |
+| `POST /queues/<id>/update` | Owner of that business or `admin` |
+| `POST /queues/<id>/delete` | Owner of that business or `admin` |
+| `GET /queues/<id>/desk`    | Active employee of that business, owner, or `admin` |
+| `POST /queues/<id>/call-next` | Active employee of that business, owner, or `admin` |
+| `POST /queues/entries/<id>/status` | Active employee of that business, owner, or `admin` |
+| `GET /businesses/<id>/queues/stats` | Owner of that business or `admin` |
 
 ---
 

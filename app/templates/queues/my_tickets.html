@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}My Queue Tickets - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">My Queue Tickets</h1>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('queues.index') }}">&larr; Browse Open Queues</a>
+</div>
+
+{% if entries %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr>
+                <th>Business</th>
+                <th>Service</th>
+                <th>Date</th>
+                <th>Ticket</th>
+                <th>Status</th>
+                <th>Position / Est. Wait</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for e in entries %}
+            <tr>
+                <td><a href="{{ url_for('queues.public_display', business_id=e['business_id']) }}">{{ e['business_name'] }}</a></td>
+                <td>{{ e['service_name'] }}</td>
+                <td>{{ e['queue_date'] }}</td>
+                <td><strong>#{{ e['ticket_no'] }}</strong></td>
+                <td>
+                    <span class="badge bg-{% if e['status'] == 'waiting' %}warning text-dark{% elif e['status'] == 'called' %}primary{% elif e['status'] == 'served' %}success{% elif e['status'] == 'no_show' %}danger{% else %}secondary{% endif %}">
+                        {{ e['status'] }}
+                    </span>
+                </td>
+                <td>
+                    {% if e['status'] == 'waiting' %}
+                        Pos {{ e['people_ahead'] + 1 }} &middot; ~{{ e['people_ahead'] * e['avg_service_min'] }} min
+                    {% else %}
+                        &mdash;
+                    {% endif %}
+                </td>
+                <td>
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('queues.ticket_status', entry_id=e['entry_id']) }}">Details</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-secondary">You have not joined any virtual queues yet.</div>
+{% endif %}
+{% endblock %}
