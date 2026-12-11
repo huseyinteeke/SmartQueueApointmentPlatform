@@ -524,6 +524,15 @@ appointments & employee\_\allowbreak{}id & FK & employees(employee\_\allowbreak{
 appointments & service\_\allowbreak{}id & FK & services(service\_\allowbreak{}id) \\ \hline
 reviews & review\_\allowbreak{}id & PK (AUTO\_\allowbreak{}INCREMENT) & - \\ \hline
 reviews & appointment\_\allowbreak{}id & FK, UNIQUE & appointments(appointment\_\allowbreak{}id) \\ \hline
+employees & employee\_id & PK (AUTO\_INCREMENT) & - \\ \hline
+employees & user\_id & FK, UNIQUE & users(user\_id) \\ \hline
+employees & business\_id & FK & businesses(business\_id) \\ \hline
+employee\_\allowbreak{}schedules & schedule\_id & PK (AUTO\_INCREMENT) & - \\ \hline
+employee\_\allowbreak{}schedules & employee\_id & FK & employees(employee\_id) \\ \hline
+employee\_\allowbreak{}time\_off & time\_off\_id & PK (AUTO\_INCREMENT) & - \\ \hline
+employee\_\allowbreak{}time\_off & employee\_id & FK & employees(employee\_id) \\ \hline
+employee\_\allowbreak{}schedules & employee\_id, day\_of\_week, start\_time & UNIQUE (composite) & - \\ \hline
+employee\_\allowbreak{}time\_off & employee\_id, start\_date & UNIQUE (composite) & - \\ \hline
  &  &  &  \\ \hline
  &  &  &  \\ \hline
 \end{longtable}
@@ -535,6 +544,8 @@ reviews & appointment\_\allowbreak{}id & FK, UNIQUE & appointments(appointment\_
 \textbf{service\_categories, services and employee\_services (Efe Karan Hacımustafaoğlu).} A business defines many service categories (1:N) via service\_categories.business\_id and offers many services (1:N) via services.business\_id, with composite UNIQUE keys (business\_id, name) preventing duplicate category or service names inside the same business. The optional foreign key services.category\_id models the 1:N grouping between categories and services while allowing uncategorized services (NULL). The M:N relationship "performs" between employees and services is resolved by the junction table employee\_services, which is the only table in the schema with a composite primary key (employee\_id, service\_id); this prevents duplicate assignments while recording assigned\_at, and the Flask application additionally verifies that both the employee and the service belong to the same business.
 
 \textbf{appointments and reviews (Yunus Kaan Öztürk).} Each appointment links exactly one customer, one employee and one service through three NOT NULL foreign keys (customer\_id referencing users(user\_id) because Customer has no separate table, employee\_id referencing employees(employee\_id) and service\_id referencing services(service\_id)), preserving all three 1:N relationships. Two composite indexes, (customer\_id, appointment\_date) and (employee\_id, appointment\_date), accelerate history and availability queries. reviews implements the 1:1 relationship with appointments (optional on Appointment, mandatory on Review) by placing appointment\_id in reviews as both a NOT NULL foreign key and a UNIQUE key (uq\_reviews\_appointment), so at most one review can exist per appointment. Owner replies are stored as nullable columns (owner\_reply, replied\_at) on reviews because each review has at most one reply.
+
+\textbf{Employee relationships (Daniel Ikeoluwa Akosile).} Each employee profile references one user and one business. The unique user foreign key allows at most one employee profile per user. A business can have many employees, and an employee can have many weekly shifts and time-off periods.
 
 \needspace{8\baselineskip}\subsection*{3.2 Integrity Constraints and Business Rules}
 
@@ -585,6 +596,12 @@ appointments.status & ENUM('confirmed','completed','no\_\allowbreak{}show','canc
 appointments (customer\_\allowbreak{}id, appointment\_\allowbreak{}date), (employee\_\allowbreak{}id, appointment\_\allowbreak{}date) & Composite INDEX & Speeds up customer history (FR-26) and employee availability/\allowbreak{}overlap checks (FR-22, Q-07). \\ \hline
 reviews.appointment\_\allowbreak{}id & NOT NULL, UNIQUE (uq\_\allowbreak{}reviews\_\allowbreak{}appointment), FK ON DELETE RESTRICT & Allows at most one review per appointment and prevents deleting reviewed appointments (FR-27). \\ \hline
 reviews.rating & TINYINT UNSIGNED, NOT NULL, CHECK chk\_\allowbreak{}reviews\_\allowbreak{}rating & Restricts customer ratings to integer values between 1 and 5 (FR-27). \\ \hline
+employees.user\_id and business\_id & NOT NULL; FK with RESTRICT for user deletion and CASCADE for business deletion & Each employee must have a user and business. The user cannot be deleted while linked to an employee profile. \\ \hline
+employee\_\allowbreak{}schedules & FK ON DELETE CASCADE; UNIQUE(employee\_id, day\_of\_week, start\_time) & A shift belongs to an employee and has a unique start time for that employee and weekday. \\ \hline
+employee\_\allowbreak{}schedules & CHECK weekday 0--6; CHECK end\_time $>$ start\_time & Only valid weekdays and positive-length shifts are stored. \\ \hline
+employee\_\allowbreak{}time\_off & FK ON DELETE CASCADE; UNIQUE(employee\_id, start\_date); CHECK end\_date $\geq$ start\_date & Each leave period belongs to an employee, has a distinct start date for that employee and may last one day. \\ \hline
+employees.job\_title, hire\_date, is\_active & NOT NULL; is\_active DEFAULT TRUE & A staff profile records the title, hire date and active status. \\ \hline
+employee\_\allowbreak{}time\_off.reason & ENUM and NOT NULL; note is optional & Supported reasons are vacation, sick and other. \\ \hline
  &  &  \\ \hline
  &  &  \\ \hline
 \end{longtable}
@@ -626,6 +643,7 @@ fk\_\allowbreak{}appointments\_\allowbreak{}employee & INSERT an appointment wit
 chk\_\allowbreak{}reviews\_\allowbreak{}rating & INSERT a review with rating = 6 (Test A4) & Insertion rejected & Error 3819, check constraint chk\_\allowbreak{}reviews\_\allowbreak{}rating violated \\ \hline
 uq\_\allowbreak{}reviews\_\allowbreak{}appointment & INSERT a second review for an already-reviewed appointment\_\allowbreak{}id (Test A5) & Insertion rejected & Error 1062, duplicate entry for uq\_\allowbreak{}reviews\_\allowbreak{}appointment \\ \hline
 fk\_\allowbreak{}reviews\_\allowbreak{}appointment RESTRICT & DELETE an appointment referenced by reviews (Test A6) & Deletion rejected & Error 1451, parent row cannot be deleted (fk\_\allowbreak{}reviews\_\allowbreak{}appointment) \\ \hline
+chk\_\allowbreak{}employee\_\allowbreak{}schedules\_\allowbreak{}day & INSERT a shift for employee 13 with weekday 7 & Insertion rejected & MySQL 8.4.13 error 3819 (HY000), named check violated \\ \hline
  &  &  &  \\ \hline
  &  &  &  \\ \hline
 \end{longtable}
@@ -802,6 +820,16 @@ mysql> ROLLBACK;
 \end{verbatim}
 \endgroup
 
+\textbf{Employee constraint and transaction evidence (Daniel Ikeoluwa Akosile).} A clean seed of commit \texttt{03afbfa} was verified in an isolated MySQL 8.4.13 instance.
+\begin{verbatim}
+INSERT INTO employee_schedules
+    (employee_id, day_of_week, start_time, end_time)
+VALUES (13, 7, '09:00:00', '10:00:00');
+ERROR 3819 (HY000): Check constraint
+    'chk_employee_schedules_day' is violated.
+\end{verbatim}
+The FR-16 demo in \path{sql/crud/employees.sql} selected employee 1 and the business owner's user ID. Its UPDATE joined employees, businesses and business\_owners. The title changed from Kıdemli Uzman to Senior Technician with one affected row. After ROLLBACK, another SELECT returned Kıdemli Uzman.
+
 \section*{4. Data Population and Consistency [10 Points]}
 
 \needspace{8\baselineskip}\subsection*{4.1 Data Sources and Population Methods}
@@ -823,6 +851,9 @@ services & Hand-crafted service catalog per business type with randomized durati
 employee\_\allowbreak{}services & Same-business random assignment via \texttt{seed\_employees()} (2--5 services per employee; every active service covered by at least one staff member) & 350 & 1,289 \\ \hline
 appointments & Generated via \texttt{seed\_appointments()} walking employee shifts over 180 past days and 14 future days (9,464 completed, 1,411 confirmed, 1,933 cancelled, 1,251 no\_\allowbreak{}show) & 4,000 & 14,059 \\ \hline
 reviews & Generated via \texttt{seed\_reviews()} on distinct completed appointments with 4--5 weighted ratings, optional Turkish comments and owner replies & 1,500 & 1,500 \\ \hline
+employees & Employee accounts linked to a business by \texttt{seed\_employees()} & 100 & 360 \\ \hline
+employee\_\allowbreak{}schedules & \texttt{seed\_schedules()} assigns up to five open weekdays per staff member & 500 & 1,800 \\ \hline
+employee\_\allowbreak{}time\_off & \texttt{seed\_time\_off()} generates vacation intervals for up to 60 employees & 60 & 60 \\ \hline
  &  &  &  \\ \hline
  &  &  &  \\ \hline
 \end{longtable}
@@ -971,6 +1002,20 @@ insert_many(cur, rev_sql, review_rows)
 \endgroup
 
 \textcolor{guidegray}{\textit{[Insert explanation and code examples here]}}
+
+\textbf{Employee seed implementation (Daniel Ikeoluwa Akosile).} In \path{Dataset_insert/faker_worker.py}, \texttt{seed\_employees()} links employee user IDs to businesses and supplies the staff IDs used by \texttt{seed\_schedules()} and \texttt{seed\_time\_off()}. The schedule generator chooses up to five open weekdays per employee. Each shift starts at opening and ends after at most eight hours or at closing, whichever comes first. The leave generator selects up to 60 employees and assigns one vacation interval per selected employee. Both functions batch their rows through \texttt{insert\_many(cur, sql, rows)} using these parameterized statements.
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+INSERT INTO employee_schedules
+    (employee_id, day_of_week, start_time, end_time)
+VALUES (%s, %s, %s, %s)
+
+INSERT INTO employee_time_off
+    (employee_id, start_date, end_date, reason)
+VALUES (%s, %s, %s, %s)
+\end{verbatim}
+\endgroup
 
 \needspace{8\baselineskip}\subsection*{4.3 Data Consistency and Evidence}
 
@@ -1159,6 +1204,8 @@ non_customer_booking = 0 | overlapping_confirmed = 0
 \endgroup
 
 \textcolor{guidegray}{\textit{[Insert sample data and consistency evidence here]}}
+
+\textbf{Employee seed evidence (Daniel Ikeoluwa Akosile).} The row counts above were measured with \texttt{COUNT(*)} after running \texttt{python -m Dataset\_insert.faker\_worker} on the clean verification database. The larger staff target in the December 10 seed update raised the employee and shift counts above the M2 plan. The generator inserts employee profiles before dependent shifts and leave and passes the resulting availability data to the appointment generator. Employee 13, a Güzellik Uzmanı at business 5, had Monday and Tuesday shifts from 09:00 to 17:00 and a vacation record from December 15 through December 23, 2026. The profile, shift and leave rows share employee ID 13.
 
 \section*{5. Flask Application Structure and Configuration [10 Points]}
 
@@ -1403,6 +1450,7 @@ Write, edit or delete customer review & FR-27, NFR-11 & reviews, appointments, s
 Owner reply to a review (set or clear) & FR-28 & reviews, appointments, services, businesses, business\_\allowbreak{}owners & UPDATE (5-table JOIN) & app/\allowbreak{}appointments.py \\ \hline
 Q-08: Frequent cancellations or no-shows (3 months, \textgreater{}= 3) & FR-24, FR-25 & appointments, users, services & SELECT (JOIN, GROUP BY, HAVING) & app/\allowbreak{}appointments.py \\ \hline
 Q-11: Owner reply rate and average reply hours per service & FR-27, FR-28 & reviews, appointments, services, businesses, business\_\allowbreak{}owners & SELECT (5-table JOIN, CASE, TIMESTAMPDIFF) & app/\allowbreak{}appointments.py \\ \hline
+Employee list and ratings for a service & FR-19 & employees, users, employee\_services, appointments, reviews & SELECT (JOIN, LEFT JOIN, AVG, GROUP BY) & app/\allowbreak{}services.py \\ \hline
  &  &  &  &  \\ \hline
  &  &  &  &  \\ \hline
 \end{longtable}
@@ -1679,6 +1727,23 @@ ORDER BY reply_rate_pct ASC, total_reviews DESC;
 \endgroup
 
 
+\textbf{FR-19 service detail query (Daniel Ikeoluwa Akosile).} The route calls \texttt{query(sql, (service\_id,))} and passes the returned employee rows to the Jinja template. Inner joins identify assigned staff and their names. Left joins retain staff without reviews.
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+SELECT e.employee_id, u.full_name, e.job_title, e.hire_date,
+       e.is_active, ROUND(AVG(r.rating), 2) AS average_rating
+FROM employees AS e
+JOIN employee_services AS es ON es.employee_id = e.employee_id
+JOIN users AS u ON u.user_id = e.user_id
+LEFT JOIN appointments AS a
+  ON a.employee_id = e.employee_id AND a.status = 'completed'
+LEFT JOIN reviews AS r ON r.appointment_id = a.appointment_id
+WHERE es.service_id = %s AND e.is_active = TRUE
+GROUP BY e.employee_id, u.full_name, e.job_title, e.hire_date, e.is_active
+ORDER BY u.full_name, e.employee_id
+\end{verbatim}
+\endgroup
+
 \needspace{8\baselineskip}\subsection*{6.3 Database Connectivity Verification}
 
 \textcolor{guidegray}{\textit{Demonstrate that your Flask application successfully connects to the relational database and executes raw SQL queries. Provide screenshots or application outputs showing that data is retrieved from or modified in the database through Flask. Examples of acceptable evidence include terminal output generated by the Flask application, JSON responses from Flask endpoints, or database records displayed on a web page.}}
@@ -1917,6 +1982,8 @@ Q-11: Owner Reply Rate & Average Reply Time per Service
 \end{verbatim}
 \endgroup
 
+\textbf{Employee service page output (Daniel Ikeoluwa Akosile).} On the isolated MySQL verification database for commit \texttt{03afbfa}, GET \path{/health} returned \verb|{"mysql":"8.4.13","status":"ok"}|. GET \path{/services/485} returned HTTP 200 and rendered five employees for service Fön. The rating values extracted from the actual response were 3.00, 4.57, 4.00, 4.33 and 3.63 out of 5. Ratings and employee identities in the seed are generated.
+
 \section*{7. Flask Routes and Application Endpoints [20 Points]}
 
 \needspace{8\baselineskip}\subsection*{7.1 Implemented Routes and Endpoints}
@@ -1960,7 +2027,7 @@ Q-11: Owner Reply Rate & Average Reply Time per Service
 /\allowbreak{}queues/\allowbreak{}entries/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}status & POST & mark\_\allowbreak{}entry\_\allowbreak{}status() & FR-33 & SELECT, UPDATE & Implemented \\ \hline
 /\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}queues/\allowbreak{}stats & GET & statistics() & FR-35 (Q-10) & SELECT (GROUP BY HOUR) & Implemented \\ \hline
 /\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}services & GET & list\_\allowbreak{}buss\_\allowbreak{}service() & FR-12 & SELECT (LEFT JOIN, filters, sort) & Implemented \\ \hline
-/\allowbreak{}services/\allowbreak{}\textless{}id\textgreater{} & GET & services.detail() & FR-13 & SELECT (AVG rating, staff) & Implemented \\ \hline
+/\allowbreak{}services/\allowbreak{}\textless{}id\textgreater{} & GET & services.detail() & FR-13, FR-19 & SELECT (AVG rating, staff) & Implemented \\ \hline
 /\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}services/\allowbreak{}create & GET, POST & create\_\allowbreak{}service() & FR-08 & SELECT, INSERT & Implemented \\ \hline
 /\allowbreak{}services/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}edit & GET, POST & edit\_\allowbreak{}service() & FR-08 & SELECT, UPDATE & Implemented \\ \hline
 /\allowbreak{}services/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}delete & POST & delete\_\allowbreak{}service() & FR-08, FR-10 & SELECT EXISTS, DELETE /\allowbreak{} UPDATE & Implemented \\ \hline
@@ -1984,6 +2051,14 @@ Q-11: Owner Reply Rate & Average Reply Time per Service
 /\allowbreak{}appointments/\allowbreak{}reviews/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}delete & POST & delete\_\allowbreak{}review() & FR-27 & DELETE & Implemented \\ \hline
 /\allowbreak{}appointments/\allowbreak{}reviews/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}reply & POST & reply\_\allowbreak{}review() & FR-28 & UPDATE (5-table JOIN) & Implemented \\ \hline
 /\allowbreak{}appointments/\allowbreak{}reports & GET & reports() & FR-24, FR-25, FR-27, FR-28 (Q-08, Q-11) & SELECT (GROUP BY, HAVING) & Implemented \\ \hline
+/\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}employees & GET & employees.\allowbreak{}manage() & FR-15, FR-16 & SELECT & Handler present; view template pending \\ \hline
+/\allowbreak{}businesses/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}employees/\allowbreak{}create & GET, POST & employees.\allowbreak{}create() & FR-15 & SELECT, INSERT & Partial; create view pending \\ \hline
+/\allowbreak{}employees/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}edit-title & POST & edit\_title() & FR-16 & SELECT, UPDATE & Partial; management flow pending \\ \hline
+/\allowbreak{}employees/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}deactivate & POST & deactivate() & FR-16 & SELECT, UPDATE & Partial; management flow pending \\ \hline
+/\allowbreak{}employees/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}schedule & GET, POST & schedule() & FR-17 & SELECT, INSERT & Partial; schedule view pending \\ \hline
+/\allowbreak{}employees/\allowbreak{}schedules/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}delete & POST & delete\_\allowbreak{}schedule() & FR-17 & SELECT, DELETE & Partial; schedule flow pending \\ \hline
+/\allowbreak{}employees/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}time-off & GET, POST & time\_off() & FR-18 & SELECT, INSERT & Partial; time-off view pending \\ \hline
+/\allowbreak{}employees/\allowbreak{}time-off/\allowbreak{}\textless{}id\textgreater{}/\allowbreak{}delete & POST & delete\_\allowbreak{}time\_off() & FR-18 & SELECT, DELETE & Partial; time-off flow pending \\ \hline
  &  &  &  &  &  \\ \hline
  &  &  &  &  &  \\ \hline
 \end{longtable}
@@ -2199,6 +2274,31 @@ finally:
 \end{verbatim}
 \endgroup
 
+\textbf{Employee route implementation examples (Daniel Ikeoluwa Akosile).} The FR-19 handler passes the URL's integer service ID to the parameterized query in Section 6.2, then renders the query result. This abridged excerpt is from \path{app/services.py}.
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+@bp.route("/services/<int:service_id>")
+def detail(service_id):
+    # Service and category lookups omitted.
+    # The SQL argument to query() is the SELECT shown in Section 6.2.
+    employees = query(employee_sql, (service_id,))
+    return render_template("services/detail.html",
+                           s=service, employees=employees, c=category)
+\end{verbatim}
+\endgroup
+
+In \path{app/employees.py}, the FR-17 handler validates the weekday and times, checks whether the business is closed that day and binds the shift data for the INSERT. The FR-18 handler checks that the dates and reason are valid, rejects overlaps with existing leave and checks for confirmed appointments in the requested interval. Its accepted path uses the following parameterized INSERT. The employee-management page flows are partial in the inspected snapshot.
+
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+execute(
+    "INSERT INTO employee_time_off (employee_id, start_date, end_date, reason) "
+    "VALUES (%s, %s, %s, %s)",
+    (employee_id, start_date, end_date, reason))
+\end{verbatim}
+\endgroup
+
 \needspace{8\baselineskip}\subsection*{7.3 Application Flow and Functionality}
 
 \textcolor{guidegray}{\textit{Demonstrate the current application flow from user request to Flask route, database operation and application response. Include labeled screenshots or outputs showing working functionality and database effects where applicable.}}
@@ -2327,6 +2427,9 @@ GET  /appointments/reports           business_id         -> 200 Q-08 & Q-11 repo
 \end{verbatim}
 \endgroup
 
+\textbf{Employee service flow (FR-19).} A request to \path{/services/485} calls \texttt{services.detail()}, binds the ID in the employee query from Section 6.2, and renders the employees and average ratings in \path{services/detail.html}. The HTML response was verified against the seeded MySQL database as described in Section 6.3.
+\textbf{Employee flows pending Flask integration.} FR-20 is provided as a standalone SQL example for the employee's shifts and daily appointments. FR-21 includes the Q-06 SQL script for above-business-average ratings. Q-05 and the full employee-report page remain pending. The FR-16 owner-scoped title update and rollback were verified directly in MySQL as reported in Section 3.3.
+
 \section*{8. Progress Report and Evidence [5 Points]}
 
 \textit{This criterion will be evaluated based on the overall completeness, clarity, organization, and readability of the report, as well as the relevance and adequacy of the SQL queries, code snippets, and screenshots provided throughout the document. The supporting evidence should clearly demonstrate the implementation progress and application functionality.}
@@ -2347,7 +2450,7 @@ GET  /appointments/reports           business_id         -> 200 Q-08 & Q-11 repo
 \endhead
 Hüseyin Teke & users, business\_\allowbreak{}owners, businesses, business\_\allowbreak{}hours /\allowbreak{} FR-01 to FR-07, NFR-01 to NFR-03, Q-01, Q-02 & Project setup (setup.ps1, config, app factory, db.py); schema.sql; seed framework (faker\_\allowbreak{}worker.py) and the seed of the four tables; OpenStreetMap download (osm\_\allowbreak{}fetch.py); register, login, logout and role checks; profile edit and account deletion; business search, page, create, edit, hours, delete; Q-01 page; admin panel with Q-02, owner verification, activation and role change; merging the team branches & Password change (FR-03); admin search and editing of businesses (FR-07); role change must also close the old profile row and cannot create an employee without a business; contact data visible only to related businesses (NFR-03); Q-01 threshold back to HAVING COUNT \textgreater{}= 5 as planned in M2 \\ \hline
 Efe Karan Hacımustafaoğlu & service\_\allowbreak{}categories, services, employee\_\allowbreak{}services /\allowbreak{} FR-08 to FR-14, NFR-04 to NFR-06, Q-03, Q-04 & Built initial Bootstrap 5 frontend templates (business search, business detail, service list and detail); implemented \texttt{seed\_services()} and \texttt{employee\_services} seeding in faker\_\allowbreak{}worker.py (360 categories, 720 services, 1,289 assignments); wrote CRUD SQL scripts (sql/\allowbreak{}crud/\allowbreak{}service\_\allowbreak{}categories.sql, services.sql, employee\_\allowbreak{}services.sql) and complex queries (q03\_\allowbreak{}service\_\allowbreak{}revenue\_\allowbreak{}report.sql, q04\_\allowbreak{}unbooked\_\allowbreak{}services.sql); built Flask blueprint app/\allowbreak{}services.py (12 routes) and 6 Bootstrap templates covering service CRUD with safe delete, category management, activate/\allowbreak{}deactivate toggle, same-business employee matching, filtering/\allowbreak{}sorting, service average ratings, Q-03/\allowbreak{}Q-04 report, and owner/\allowbreak{}admin RBAC checks & Benchmark listing page latency (\textless{} 1 s) under full dataset for NFR-04; cross-browser and 360 px mobile layout testing for NFR-06; final UI polish and Milestone 4 demo preparation \\ \hline
-Daniel Ikeoluwa Akosile &  &  &  \\ \hline
+Daniel Ikeoluwa Akosile & employees, employee\_\allowbreak{}schedules, employee\_\allowbreak{}time\_off; FR-15 to FR-21 & FR-15/16 employee create and update SQL demos; FR-17 weekly shifts; FR-18 time off; FR-19 employee ratings in Flask; FR-20 schedule and daily appointments SQL; FR-21 Q-06 SQL; shift and leave seeding & Complete employee management views and employee-facing schedule; implement Q-05 and integrate employee reports in Flask \\ \hline
 Yunus Kaan Öztürk & appointments, reviews /\allowbreak{} FR-22 to FR-28, NFR-10 to NFR-12, Q-07, Q-08, Q-11 & Implemented \texttt{seed\_appointments()} and \texttt{seed\_reviews()} in faker\_\allowbreak{}worker.py (14,059 appointments and 1,500 reviews); wrote standalone raw SQL CRUD scripts (sql/\allowbreak{}crud/\allowbreak{}appointments.sql, reviews.sql) and complex queries (q07\_\allowbreak{}available\_\allowbreak{}time\_\allowbreak{}slots.sql, q08\_\allowbreak{}frequent\_\allowbreak{}cancellations.sql, q11\_\allowbreak{}owner\_\allowbreak{}reply\_\allowbreak{}rate.sql); implemented Flask blueprint app/\allowbreak{}appointments.py (13 routes) and 7 Bootstrap 5 templates covering Q-07 slot lookup (HTML and JSON API), transactional booking and rescheduling with \texttt{SELECT ... FOR UPDATE}, 2-hour rule and soft cancel, business schedule filtering and terminal status updates, review CRUD with owner replies, and Q-08/\allowbreak{}Q-11 reports; verified schema integrity constraints and Milestone 3 documentation & Integrate session-based authentication (\texttt{g.user}) and \texttt{roles\_required} decorators from app/\allowbreak{}auth.py into appointment and review routes (replacing M3 demo selectors) in Milestone 4; link booking and review entry points from business and service pages; final UI polish and demo preparation \\ \hline
 Kerem Kavun & queues, queue\_\allowbreak{}entries /\allowbreak{} FR-29 to FR-35, NFR-13 to NFR-15, Q-09, Q-10 & Implemented \texttt{seed\_queues()} in faker\_\allowbreak{}worker.py (600 queues, 8,939 entries); wrote CRUD SQL scripts (sql/\allowbreak{}crud/\allowbreak{}queues.sql, queue\_\allowbreak{}entries.sql) and complex queries (q09\_\allowbreak{}queue\_\allowbreak{}position\_\allowbreak{}wait\_\allowbreak{}time.sql, q10\_\allowbreak{}queue\_\allowbreak{}statistics.sql); implemented Flask blueprint app/\allowbreak{}queues.py (13 routes) and 7 Bootstrap templates covering public display with 10s auto-refresh, transactional join (FOR UPDATE), live Q-09 ticket tracking, customer leave, my-tickets list, employee call-next/\allowbreak{}served/\allowbreak{}no-show desk, owner queue CRUD with safe close, Q-10 statistics with date filters, and role/\allowbreak{}ownership checks integrated with app/\allowbreak{}auth.py & Live concurrency stress test for NFR-13 and latency benchmark for NFR-15 (\textless{} 1s with 100 waiting entries) in Milestone 4; final UI polish and demo documentation \\ \hline
 \end{longtable}
@@ -2362,7 +2465,7 @@ Kerem Kavun & queues, queue\_\allowbreak{}entries /\allowbreak{} FR-29 to FR-35,
 \endhead
 Hüseyin Teke & huseyinteeke & Repository setup, schema, seed framework and OpenStreetMap data, authentication, users, businesses and admin panel, merges of team branches \\ \hline
 Efe Karan Hacımustafaoğlu & chiEFE06 & Initial frontend templates (businesses/\allowbreak{}services), service and employee\_\allowbreak{}services seed data in \texttt{faker\_worker.py}, CRUD SQL scripts and Q-03/\allowbreak{}Q-04 complex queries, full \texttt{app/\allowbreak{}services.py} blueprint (12 routes) with 6 Bootstrap templates, RBAC/\allowbreak{}ownership checks, and Milestone 3 service catalog documentation \\ \hline
-Daniel Ikeoluwa Akosile & Daniel Akosile &  \\ \hline
+Daniel Ikeoluwa Akosile & itu-itis23-\allowbreak{}akosile22 & \href{https://github.com/huseyinteeke/SmartQueueApointmentPlatform/pull/3}{Merged PR \#3} (\href{https://github.com/huseyinteeke/SmartQueueApointmentPlatform/commit/bc7b6f4}{bc7b6f4}). FR-15 to FR-21 contributions as detailed in Section 9.1. \\ \hline
 Yunus Kaan Öztürk & kaanyunus-ozturk & Appointment and review seed functions (\texttt{seed\_appointments()}, \texttt{seed\_reviews()}), raw SQL CRUD and Q-07/\allowbreak{}Q-08/\allowbreak{}Q-11 query scripts, Flask \texttt{app/\allowbreak{}appointments.py} blueprint with 7 Jinja2/\allowbreak{}Bootstrap templates, and Milestone 3 appointment/\allowbreak{}review documentation via feature branches (\texttt{feature/\allowbreak{}appointments}, \texttt{feature/\allowbreak{}appointments-flask}) \\ \hline
 Kerem Kavun & KeremKavun & Queue seed data (\texttt{seed\_queues()}), queue CRUD and Q-09/\allowbreak{}Q-10 SQL scripts, Flask \texttt{app/\allowbreak{}queues.py} blueprint, templates, auth/\allowbreak{}RBAC integration and Milestone 3 queue documentation \\ \hline
 \end{longtable}
