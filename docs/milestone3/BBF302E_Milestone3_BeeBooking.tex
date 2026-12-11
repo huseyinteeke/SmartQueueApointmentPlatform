@@ -1,11 +1,25 @@
 % BBF 302E Milestone 3 report, team BeeBooking. Generated from BBF302E_Milestone3_BeeBooking.docx.
-% Compile with:  xelatex BBF302E_Milestone3_BeeBooking.tex   (run twice for the table layout)
+% Compile with: pdflatex BBF302E_Milestone3_BeeBooking.tex (run twice for the table layout).
+% XeLaTeX and LuaLaTeX are also supported.
 \documentclass[10pt,a4paper]{article}
 \usepackage[a4paper,margin=2cm,headheight=14pt]{geometry}
-\usepackage{fontspec}
-% Calibri and Consolas on Windows; Carlito (same metrics as Calibri) and Latin Modern Mono elsewhere, e.g. Overleaf
-\IfFontExistsTF{Calibri}{\setmainfont{Calibri}}{\setmainfont{Carlito}}
-\IfFontExistsTF{Consolas}{\setmonofont{Consolas}}{}
+\usepackage{iftex}
+\ifPDFTeX
+  % PDFLaTeX-compatible font and UTF-8 support.
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+  \usepackage{textcomp}
+  \DeclareUnicodeCharacter{00A9}{\textcopyright}
+  \DeclareUnicodeCharacter{00B7}{\textperiodcentered}
+  \DeclareUnicodeCharacter{2013}{--}
+  \DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\else
+  % Calibri and Consolas on Windows; Carlito (same metrics as Calibri) and Latin Modern Mono elsewhere, e.g. Overleaf.
+  \usepackage{fontspec}
+  \IfFontExistsTF{Calibri}{\setmainfont{Calibri}}{\setmainfont{Carlito}}
+  \IfFontExistsTF{Consolas}{\setmonofont{Consolas}}{}
+\fi
 \usepackage{amssymb}
 \usepackage[table]{xcolor}
 \usepackage{longtable,array}
