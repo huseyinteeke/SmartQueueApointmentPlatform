@@ -1,77 +1,126 @@
 {% extends "base.html" %}
 
-{% block title %}{{b["name"]}} - Services - Smart Queue{% endblock %}
+{% block title %}{{ b["name"] }} - Services - Smart Queue{% endblock %}
 
 {% block content %}
-<div class="container mt-5">
-    <h2>{{b["name"]}} - Services</h2>
-    {% if categories %}
-        <table class="table table-hover">
-            <thead>
-                <tr>
-                  <th scope="col">#</th>
-                  <th scope="col">Category Name</th>
-                  <th scope="col">Description</th>
-                </tr>
-            </thead>
-            <tbody>
-            {% for c in categories %}
-                    <tr style="position: relative;">
-                        <th scope="row">{{ loop.index }}</th>
-                        <td class="fw-semibold">{{ c["name"] }}</td>
-                        <td>{% if c["description"] %}{{ c["description"] }}{% else %}-{% endif %}</td>
-                        <td>
-                            <button class="btn btn-sm btn-outline-primary"
-                                type="button"
-                                data-bs-toggle="collapse"
-                                data-bs-target="#cat-{{ c['category_id'] }}">
-                                    Services ({{ c["services"] | length }})
-                            </button>
-                        </td>
-                    </tr>
-                    <tr class="collapse" id="cat-{{ c['category_id'] }}">
-                        <td colspan="4">
-                        {% if c["services"] %}
-                            <table class="table table-sm mb-0">
-                                <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>Service</th>
-                                    <th>Duration</th>
-                                    <th>Price</th>
-                                    <th>Status</th>
-                                </tr>
-                          		</thead>
-                                <tbody>
-                                    {% for s in c["services"] %}
-                                    <tr style="position: relative;">
-                                        <th>{{ loop.index }}</th>
-                                        <td>{{s["name"]}}</td>
-                                        <td>{{s["duration_min"]}} min</td>
-                                        <td>{{s["price"]}}</td>
-                                        <td>
-                                            <a class="stretched-link text-decoration-none fw-semibold text-reset" href="{{ url_for('services.detail', service_id=s['service_id'])}}">
-                                                {% if s["is_active"] %}
-                                                Active
-                                                {% else %}
-                                                Not active
-                                                {% endif %}
-                                            </a>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        {% else %}
-                            <span class="text-muted">No services in this category.</span>
-                        {% endif %}
-                        </td>
-                    </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    {% else %}
-        <div class="alert alert-secondary">No services found.</div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <a href="{{ url_for('businesses.detail', business_id=b['business_id']) }}" class="btn btn-sm btn-outline-secondary mb-2">
+            &larr; Back to {{ b["name"] }}
+        </a>
+        <h2 class="mb-0">{{ b["name"] }} — Services</h2>
+    </div>
+    {% if can_manage %}
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="{{ url_for('services.create_service', business_id=b['business_id']) }}">+ Add Service</a>
+        <a class="btn btn-outline-secondary" href="{{ url_for('services.manage_categories', business_id=b['business_id']) }}">Manage Categories</a>
+        <a class="btn btn-outline-info" href="{{ url_for('services.service_report', business_id=b['business_id']) }}">Service Report</a>
+    </div>
     {% endif %}
 </div>
+
+<form method="get" class="card card-body mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-sm-6 col-md-3">
+            <label class="form-label mb-1" for="category_id">Category</label>
+            <select class="form-select form-select-sm" id="category_id" name="category_id">
+                <option value="">All categories</option>
+                {% for c in categories %}
+                <option value="{{ c['category_id'] }}" {{ 'selected' if category_filter == c['category_id']|string }}>
+                    {{ c["name"] }}
+                </option>
+                {% endfor %}
+                <option value="uncategorized" {{ 'selected' if category_filter == 'uncategorized' }}>Uncategorized</option>
+            </select>
+        </div>
+        <div class="col-6 col-sm-3 col-md-2">
+            <label class="form-label mb-1" for="max_price">Max price (TL)</label>
+            <input class="form-control form-control-sm" id="max_price" name="max_price" type="number" step="0.01" min="0"
+                   placeholder="Any" value="{{ max_price }}">
+        </div>
+        <div class="col-6 col-sm-3 col-md-2">
+            <label class="form-label mb-1" for="max_duration">Max duration (min)</label>
+            <input class="form-control form-control-sm" id="max_duration" name="max_duration" type="number" min="1"
+                   placeholder="Any" value="{{ max_duration }}">
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+            <label class="form-label mb-1" for="sort">Sort by</label>
+            <select class="form-select form-select-sm" id="sort" name="sort">
+                {% for key, pair in sort_options.items() %}
+                <option value="{{ key }}" {{ 'selected' if sort_key == key }}>{{ pair[1] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-sm-6 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Apply</button>
+            <a href="{{ url_for('services.list_buss_service', business_id=b['business_id']) }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+        </div>
+    </div>
+</form>
+
+{% if services %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-light">
+            <tr>
+                <th scope="col">Service</th>
+                <th scope="col">Category</th>
+                <th scope="col">Duration</th>
+                <th scope="col">Price</th>
+                <th scope="col">Status</th>
+                {% if can_manage %}
+                <th scope="col" class="text-end">Actions</th>
+                {% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in services %}
+            <tr class="{{ 'table-secondary text-muted' if not s['is_active'] }}">
+                <td>
+                    <a class="fw-semibold text-decoration-none" href="{{ url_for('services.detail', service_id=s['service_id']) }}">
+                        {{ s["name"] }}
+                    </a>
+                    {% if s["description"] %}
+                    <div class="small text-muted">{{ s["description"] }}</div>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if s["category_name"] %}
+                    <span class="badge bg-secondary">{{ s["category_name"] }}</span>
+                    {% else %}
+                    <span class="badge bg-light text-dark border">Uncategorized</span>
+                    {% endif %}
+                </td>
+                <td>{{ s["duration_min"] }} min</td>
+                <td>{{ "%.2f"|format(s["price"]) }} TL</td>
+                <td>
+                    {% if s["is_active"] %}
+                    <span class="badge bg-success">Active</span>
+                    {% else %}
+                    <span class="badge bg-warning text-dark">Inactive</span>
+                    {% endif %}
+                </td>
+                {% if can_manage %}
+                <td class="text-end text-nowrap">
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('services.edit_service', service_id=s['service_id']) }}">Edit</a>
+                    <form method="post" action="{{ url_for('services.toggle_service', service_id=s['service_id']) }}" class="d-inline">
+                        <input type="hidden" name="next" value="{{ request.full_path }}">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">
+                            {{ 'Deactivate' if s['is_active'] else 'Activate' }}
+                        </button>
+                    </form>
+                    <form method="post" action="{{ url_for('services.delete_service', service_id=s['service_id']) }}" class="d-inline"
+                          onsubmit="return confirm('Delete this service? If it has appointment history, it will be deactivated instead.');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                </td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-secondary">No services match the selected filters.</div>
+{% endif %}
 {% endblock %}
