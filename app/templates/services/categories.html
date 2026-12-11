@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}Service Categories - {{ b["name"] }} - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <a href="{{ url_for('services.list_buss_service', business_id=b['business_id']) }}" class="btn btn-sm btn-outline-secondary mb-2">
+            &larr; Back to services
+        </a>
+        <h2 class="mb-0">Service Categories — {{ b["name"] }}</h2>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body">
+                <h3 class="h5 mb-3">Add Category</h3>
+                <form method="post">
+                    <div class="mb-3">
+                        <label class="form-label" for="name">Category name</label>
+                        <input class="form-control" id="name" name="name" maxlength="60" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="description">Description (optional)</label>
+                        <textarea class="form-control" id="description" name="description" maxlength="255" rows="2"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Create Category</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <h3 class="h5 mb-3">Existing Categories ({{ categories | length }})</h3>
+                {% if categories %}
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th scope="col">Name &amp; Description</th>
+                                <th scope="col" class="text-center">Services</th>
+                                <th scope="col" class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in categories %}
+                            <tr>
+                                <td>
+                                    <form method="post" action="{{ url_for('services.edit_category', category_id=c['category_id']) }}"
+                                          id="edit-cat-{{ c['category_id'] }}" class="row g-2">
+                                        <div class="col-12 col-sm-5">
+                                            <input class="form-control form-control-sm" name="name" maxlength="60" required
+                                                   value="{{ c['name'] }}" aria-label="Category name">
+                                        </div>
+                                        <div class="col-12 col-sm-7">
+                                            <input class="form-control form-control-sm" name="description" maxlength="255"
+                                                   placeholder="Description (optional)"
+                                                   value="{{ c['description'] or '' }}" aria-label="Category description">
+                                        </div>
+                                    </form>
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-secondary">{{ c["service_count"] }}</span>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <button type="submit" form="edit-cat-{{ c['category_id'] }}" class="btn btn-sm btn-outline-primary">
+                                        Save
+                                    </button>
+                                    <form method="post" action="{{ url_for('services.delete_category', category_id=c['category_id']) }}"
+                                          class="d-inline"
+                                          onsubmit="return confirm('Delete this category? Services in it will become uncategorized.');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted mb-0">No categories yet. Add your first category on the left.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

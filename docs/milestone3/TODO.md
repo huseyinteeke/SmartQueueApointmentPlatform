@@ -10,7 +10,7 @@
 | Üye | FR Sorumluluğu | Durum |
 |-----|----------------|-------|
 | Hüseyin Teke | FR-01 to FR-07 (auth, users, businesses, admin) | Kısmen tamam |
-| Efe Karan Hacımustafaoğlu | FR-08 to FR-14 (service catalog) | SQL eksik |
+| Efe Karan Hacımustafaoğlu | FR-08 to FR-14 (service catalog) | Tamam |
 | Daniel Ikeoluwa Akosile | FR-15 to FR-21 (employees, schedules) | Python tamam |
 | Yunus Kaan Öztürk | FR-22 to FR-28 (appointments, reviews) | Python eksik |
 | Kerem Kavun | FR-29 to FR-35 (queues) | Tamam |
@@ -50,24 +50,20 @@
 ## 2 · Efe Karan Hacımustafaoğlu (FR-08 → FR-14)
 
 ### ✅ Tamamlanan
-- [x] `app/services.py` blueprint mevcut – READ rotaları var
-- [x] `app/templates/services/list.html` ve `detail.html` render sorunu düzeltildi
+- [x] FR-08 · Service CRUD (create/edit/safe delete) → `app/services.py`, `sql/crud/services.sql`
+- [x] FR-09 · Service categories CRUD → `app/services.py`, `sql/crud/service_categories.sql`
+- [x] FR-10 · Service deactivate / activate (`is_active` toggle + safe delete fallback) → `app/services.py`
+- [x] FR-11 · Employee-service assignment (same-business check) → `app/services.py`, `sql/crud/employee_services.sql`
+- [x] FR-12 · Service listeleme + filtreleme & sıralama (category, max price, max duration, sort) → `app/services.py`
+- [x] FR-13 · Service detail sayfası (service average rating, review count, active employees & ratings) → `app/services.py`
+- [x] FR-14 · Service report (Q-03 bookings & revenue + Q-04 unbooked active services in last 30 days) → `app/services.py`, `sql/queries/q03_service_revenue_report.sql`, `sql/queries/q04_unbooked_services.sql`
+- [x] Template'ler: `app/templates/services/` (6 template: `list`, `detail`, `create`, `edit`, `categories`, `report`) + `businesses/detail.html` owner bağlantıları
+- [x] Auth & RBAC (`@roles_required("owner", "admin")` ve business ownership kontrolleri)
+- [x] Milestone 3 raporu (`docs/milestone3/BBF302E_Milestone3_BeeBooking.tex`) Efe bölümleri tamamlandı
 
-### 🔴 Yapılacaklar
-- [ ] **FR-08 · Service CRUD** – SQL dosyaları eksik  
-  `sql/crud/services.sql` → CREATE, READ, UPDATE, DELETE  
-- [ ] **FR-09 · Service categories CRUD**  
-  `sql/crud/service_categories.sql` → CREATE, READ, UPDATE, DELETE  
-- [ ] **FR-10 · Service deactivate / activate** (is_active toggle)
-- [ ] **FR-11 · Employee-service assignment**  
-  `sql/crud/employee_services.sql` → INSERT, DELETE  
-- [ ] **FR-12 · Service listeleme + filtrele** (category, price, duration) – READ route var, filtre eksik
-- [ ] **FR-13 · Service detail sayfası** – employees who perform + avg rating göster  
-  _Template var, Python sorgusu eklenebilir_
-- [ ] **FR-14 · Service report** – belirli tarih aralığında booking sayısı + revenue  
-  _Complex query, `app/services.py`'a eklenecek_
-- [ ] `app/services.py`'a CREATE, UPDATE, DELETE route'ları eklenecek
-- [ ] Template'ler: `services/create.html`, `services/edit.html` (Hüseyin eklemeyecek, Efe yazacak)
+### 🔴 Yapılacaklar (Milestone 4)
+- [ ] NFR-04 (< 1 s listeleme gecikmesi benchmark'ı) ve NFR-06 (Chrome/Firefox/Edge + 360 px mobil uyumluluk doğrulaması)
+- [ ] Final UI polish ve demo hazırlığı
 
 ---
 
@@ -153,6 +149,8 @@
 |----|-------|-------|
 | Q-01 | Top-rated businesses | ✅ Entegre (`/businesses/top-rated`) |
 | Q-02 | Platform statistics | ❌ `app/admin.py` yok |
+| Q-03 | Bookings & revenue per service | ✅ `services.py service_report` |
+| Q-04 | Unbooked active services (30d) | ✅ `services.py service_report` |
 | Q-05 | Employee performance | ❌ `app/employee_reports.py` kontrol et |
 | Q-06 | Employees above business avg | ❌ Entegre edilmedi |
 | Q-07 | Available time slots | ❌ FR-22 booking sayfasında kullanılacak |
@@ -176,9 +174,9 @@
 
 - [ ] Her FR için en az bir çalışan route var
 - [ ] Her tablo için CRUD SQL `sql/crud/` altında mevcut
-  - [ ] `services.sql` (Efe)
-  - [ ] `service_categories.sql` (Efe)
-  - [ ] `employee_services.sql` (Efe)
+  - [x] `services.sql` (Efe)
+  - [x] `service_categories.sql` (Efe)
+  - [x] `employee_services.sql` (Efe)
   - [ ] `reviews.sql` (Yunus – kontrol)
 - [ ] Her üyenin en az bir complex query'si Flask'a entegre
 - [ ] Seed data çalışıyor; DB'de gerçekçi veri var
