@@ -2,9 +2,17 @@
 {% block title %}Business Reviews - Smart Queue{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="h3 mb-0">Business Reviews &amp; Owner Replies (FR-28)</h1>
-    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Back to Appointments</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <h1 class="h3 mb-0">Business Reviews</h1>
+    <div class="btn-group">
+        {% if selected_business %}
+            <a class="btn btn-outline-secondary"
+               href="{{ url_for('businesses.detail', business_id=selected_business.business_id) }}">Business Page</a>
+        {% endif %}
+        {% if g.user %}
+            <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Appointments</a>
+        {% endif %}
+    </div>
 </div>
 
 <form method="get" class="row g-2 align-items-end p-3 bg-light border rounded mb-4">
@@ -30,38 +38,49 @@
 {% for r in reviews %}
 <div class="card mb-3">
     <div class="card-body">
-        <div class="d-flex justify-content-between">
+        <div class="d-flex justify-content-between align-items-center gap-2">
             <div>
                 <strong>{{ r.customer_name }}</strong>
                 <span class="text-muted">· {{ r.service_name }} (Appointment #{{ r.appointment_id }})</span>
             </div>
-            <span class="badge bg-primary">{{ r.rating }} / 5 ★</span>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-primary">{{ r.rating }} / 5 ★</span>
+                {% if g.user and g.user.role == 'admin' %}
+                    <form method="post"
+                          action="{{ url_for('appointments.delete_review', review_id=r.review_id) }}"
+                          class="d-inline"
+                          onsubmit="return confirm('Delete review #{{ r.review_id }}?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                {% endif %}
+            </div>
         </div>
         <p class="mt-2 mb-2">{{ r.comment or '(No written comment)' }}</p>
         <small class="text-muted">Posted: {{ r.created_at }}</small>
 
-        <hr>
         {% if r.owner_reply %}
+            <hr>
             <div class="p-2 bg-light border-start border-4 border-primary mb-2">
                 <strong>Owner Reply:</strong> {{ r.owner_reply }}
                 <br><small class="text-muted">Replied at: {{ r.replied_at }}</small>
             </div>
         {% endif %}
 
-        <form method="post" action="{{ url_for('appointments.reply_review', review_id=r.review_id) }}" class="row g-2">
-            <input type="hidden" name="business_id" value="{{ selected_business.business_id }}">
-            <input type="hidden" name="owner_user_id" value="{{ selected_business.owner_user_id }}">
-            <div class="col-md-9">
-                <input type="text" name="owner_reply" class="form-control form-control-sm"
-                       placeholder="Write or update owner reply..." value="{{ r.owner_reply or '' }}">
-            </div>
-            <div class="col-md-3 d-flex gap-1">
-                <button type="submit" name="action" value="save" class="btn btn-sm btn-primary flex-grow-1">Save Reply</button>
-                {% if r.owner_reply %}
-                    <button type="submit" name="action" value="remove" class="btn btn-sm btn-outline-danger">Remove</button>
-                {% endif %}
-            </div>
-        </form>
+        {% if can_reply %}
+            <hr>
+            <form method="post" action="{{ url_for('appointments.reply_review', review_id=r.review_id) }}" class="row g-2">
+                <div class="col-md-9">
+                    <input type="text" name="owner_reply" class="form-control form-control-sm"
+                           placeholder="Write or update owner reply..." value="{{ r.owner_reply or '' }}">
+                </div>
+                <div class="col-md-3 d-flex gap-1">
+                    <button type="submit" name="action" value="save" class="btn btn-sm btn-primary flex-grow-1">Save Reply</button>
+                    {% if r.owner_reply %}
+                        <button type="submit" name="action" value="remove" class="btn btn-sm btn-outline-danger">Remove</button>
+                    {% endif %}
+                </div>
+            </form>
+        {% endif %}
     </div>
 </div>
 {% else %}

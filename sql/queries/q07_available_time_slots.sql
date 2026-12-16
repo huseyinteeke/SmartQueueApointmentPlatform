@@ -38,6 +38,7 @@ shift_windows AS (
            TIMESTAMP(@target_date, LEAST(es.end_time, bh.close_time))     AS win_end_dt
     FROM employees e
     JOIN users u               ON u.user_id = e.user_id
+    JOIN businesses b          ON b.business_id = e.business_id
     JOIN employee_services ev  ON ev.employee_id = e.employee_id
     JOIN services s            ON s.service_id = ev.service_id
                               AND s.business_id = e.business_id
@@ -47,6 +48,7 @@ shift_windows AS (
                               AND bh.day_of_week = WEEKDAY(@target_date)
     WHERE e.employee_id = @employee_id
       AND s.service_id  = @service_id
+      AND b.is_active   = TRUE
       AND e.is_active   = TRUE
       AND u.is_active   = TRUE
       AND s.is_active   = TRUE
