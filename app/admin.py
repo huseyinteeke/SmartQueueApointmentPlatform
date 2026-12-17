@@ -39,6 +39,28 @@ GROUP BY DATE_FORMAT(appointment_date, '%Y-%m')
 ORDER BY month
 """
 
+# Q-11: owner reply rate and average reply time per service
+_REPLY_RATE_SQL = """
+SELECT s.service_id,
+       s.name                                                                AS service_name,
+       b.name                                                                AS business_name,
+       COUNT(r.review_id)                                                    AS total_reviews,
+       SUM(CASE WHEN r.owner_reply IS NOT NULL THEN 1 ELSE 0 END)           AS replied_reviews,
+       ROUND(
+           SUM(CASE WHEN r.owner_reply IS NOT NULL THEN 1 ELSE 0 END)
+           * 100.0 / COUNT(r.review_id), 2
+       )                                                                     AS reply_rate_pct,
+       ROUND(AVG(TIMESTAMPDIFF(HOUR, r.created_at, r.replied_at)), 2)       AS avg_reply_hours
+FROM reviews r
+JOIN appointments a     ON a.appointment_id = r.appointment_id
+JOIN services s         ON s.service_id     = a.service_id
+JOIN businesses b       ON b.business_id    = s.business_id
+GROUP BY s.service_id, s.name, b.name
+HAVING total_reviews > 0
+ORDER BY reply_rate_pct ASC, total_reviews DESC
+LIMIT 50
+"""
+
 VALID_ROLES = ("admin", "owner", "employee", "customer")
 
 
@@ -50,6 +72,14 @@ def stats():
     roles = query(_ROLES_SQL)
     monthly = query(_MONTHLY_SQL)
     return render_template("admin/stats.html", summary=summary, roles=roles, monthly=monthly)
+
+
+@bp.route("/reply-rates")
+@roles_required("admin")
+def reply_rates():
+    """Q-11: owner reply rate and average reply time per service (FR-28)."""
+    rows = query(_REPLY_RATE_SQL)
+    return render_template("admin/reply_rates.html", rows=rows)
 
 
 @bp.route("/owners")

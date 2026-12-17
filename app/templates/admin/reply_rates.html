@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Owner Reply Rates – Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Owner reply rates per service (Q-11)</h2>
+    <a href="{{ url_for('admin.stats') }}" class="btn btn-outline-secondary btn-sm">← Back to stats</a>
+</div>
+
+{% if rows %}
+<table class="table table-hover table-sm">
+    <thead class="table-light">
+        <tr>
+            <th>Business</th>
+            <th>Service</th>
+            <th class="text-end">Reviews</th>
+            <th class="text-end">Replied</th>
+            <th class="text-end">Reply rate</th>
+            <th class="text-end">Avg reply time</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+        <td>{{ r.business_name }}</td>
+        <td>{{ r.service_name }}</td>
+        <td class="text-end">{{ r.total_reviews }}</td>
+        <td class="text-end">{{ r.replied_reviews }}</td>
+        <td class="text-end">
+            {% if r.reply_rate_pct >= 75 %}
+                <span class="badge text-bg-success">{{ r.reply_rate_pct }}%</span>
+            {% elif r.reply_rate_pct >= 40 %}
+                <span class="badge text-bg-warning">{{ r.reply_rate_pct }}%</span>
+            {% else %}
+                <span class="badge text-bg-danger">{{ r.reply_rate_pct }}%</span>
+            {% endif %}
+        </td>
+        <td class="text-end">
+            {% if r.avg_reply_hours is not none %}
+                {{ r.avg_reply_hours }} h
+            {% else %}
+                —
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="alert alert-secondary">No reviews found yet.</div>
+{% endif %}
+{% endblock %}
