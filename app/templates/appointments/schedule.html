@@ -1,20 +1,45 @@
 {% extends "base.html" %}
-{% block title %}Business Schedule - Smart Queue{% endblock %}
+{% block title %}Appointment Schedule - Smart Queue{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="h3 mb-0">Business Appointment Schedule (FR-24 &amp; FR-25)</h1>
-    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Customer View</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h1 class="h3 mb-0">
+            {% if is_employee %}My Assigned Appointments{% else %}Business Appointment Schedule{% endif %}
+        </h1>
+        {% if selected_business %}
+            <small class="text-muted">
+                {{ selected_business.name }} ({{ selected_business.city }})
+                {% if not selected_business.is_active %}<span class="badge bg-warning text-dark ms-1">Inactive</span>{% endif %}
+            </small>
+        {% endif %}
+    </div>
+    <div class="btn-group">
+        {% if not is_employee %}
+            <a class="btn btn-outline-info"
+               href="{{ url_for('appointments.reports', business_id=selected_business.business_id if selected_business else None) }}">
+               Reports (Q-08 / Q-11)
+            </a>
+        {% endif %}
+        {% if selected_business and selected_business.is_active %}
+            <a class="btn btn-outline-secondary"
+               href="{{ url_for('appointments.list_reviews', business_id=selected_business.business_id) }}">Reviews</a>
+        {% endif %}
+    </div>
 </div>
 
+{% if not selected_business %}
+    <div class="alert alert-info">You do not have any businesses registered yet.</div>
+{% else %}
 <form method="get" class="row g-2 align-items-end p-3 bg-light border rounded mb-4">
+    {% if not is_employee %}
     <div class="col-md-3">
         <label class="form-label">Business</label>
         <select name="business_id" class="form-select"
                 onchange="this.form.employee_id.value=''; this.form.service_id.value=''; this.form.submit()">
             {% for b in businesses %}
-                <option value="{{ b.business_id }}" {% if selected_business and b.business_id == selected_business.business_id %}selected{% endif %}>
-                    {{ b.name }} ({{ b.city }})
+                <option value="{{ b.business_id }}" {% if b.business_id == selected_business.business_id %}selected{% endif %}>
+                    {{ b.name }} ({{ b.city }}){% if not b.is_active %} [Inactive]{% endif %}
                 </option>
             {% endfor %}
         </select>
@@ -28,6 +53,7 @@
             {% endfor %}
         </select>
     </div>
+    {% endif %}
     <div class="col-md-2">
         <label class="form-label">Service</label>
         <select name="service_id" class="form-select">
@@ -81,8 +107,6 @@
                 <td>
                     {% if a.status == 'confirmed' %}
                     <form method="post" action="{{ url_for('appointments.update_status', appointment_id=a.appointment_id) }}" class="d-flex gap-1">
-                        <input type="hidden" name="business_id" value="{{ selected_business.business_id }}">
-                        <input type="hidden" name="owner_user_id" value="{{ selected_business.owner_user_id }}">
                         <select name="status" class="form-select form-select-sm" style="width: 130px;">
                             {% for st in final_statuses %}
                                 <option value="{{ st }}">{{ st }}</option>
@@ -102,5 +126,6 @@
 </div>
 {% else %}
 <div class="alert alert-info">No appointments match the selected filters.</div>
+{% endif %}
 {% endif %}
 {% endblock %}

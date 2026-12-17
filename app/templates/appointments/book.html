@@ -3,24 +3,18 @@
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="h3 mb-0">Book an Appointment (FR-22 &amp; Q-07)</h1>
-    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index', customer_id=customer_id) }}">Back to Appointments</a>
+    <div>
+        <h1 class="h3 mb-0">Book an Appointment</h1>
+        <small class="text-muted">Booking as {{ g.user.full_name }} ({{ g.user.email }})</small>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Back to My Appointments</a>
 </div>
 
 <form method="get" class="row g-3 p-3 bg-light border rounded mb-4">
     <div class="col-md-4">
-        <label class="form-label">1. Customer</label>
-        <select name="customer_id" class="form-select" onchange="this.form.submit()">
-            {% for c in customers %}
-                <option value="{{ c.user_id }}" {% if c.user_id == customer_id %}selected{% endif %}>
-                    #{{ c.user_id }} - {{ c.full_name }}
-                </option>
-            {% endfor %}
-        </select>
-    </div>
-    <div class="col-md-4">
-        <label class="form-label">2. Business</label>
-        <select name="business_id" class="form-select" onchange="this.form.submit()">
+        <label class="form-label">1. Business</label>
+        <select name="business_id" class="form-select"
+                onchange="this.form.service_id.value=''; this.form.employee_id.value=''; this.form.date.value=''; this.form.submit()">
             {% for b in businesses %}
                 <option value="{{ b.business_id }}" {% if b.business_id == business_id %}selected{% endif %}>
                     {{ b.name }} ({{ b.city }})
@@ -29,8 +23,10 @@
         </select>
     </div>
     <div class="col-md-4">
-        <label class="form-label">3. Service</label>
-        <select name="service_id" class="form-select" onchange="this.form.submit()">
+        <label class="form-label">2. Service</label>
+        <select name="service_id" class="form-select"
+                onchange="this.form.employee_id.value=''; this.form.date.value=''; this.form.submit()">
+            {% if not services %}<option value="">No active services</option>{% endif %}
             {% for s in services %}
                 <option value="{{ s.service_id }}" {% if s.service_id == service_id %}selected{% endif %}>
                     {{ s.name }} ({{ s.duration_min }} min · {{ s.price }} TL)
@@ -39,8 +35,10 @@
         </select>
     </div>
     <div class="col-md-4">
-        <label class="form-label">4. Employee</label>
-        <select name="employee_id" class="form-select" onchange="this.form.submit()">
+        <label class="form-label">3. Employee</label>
+        <select name="employee_id" class="form-select"
+                onchange="this.form.date.value=''; this.form.submit()">
+            {% if not employees %}<option value="">No assigned employees</option>{% endif %}
             {% for e in employees %}
                 <option value="{{ e.employee_id }}" {% if e.employee_id == employee_id %}selected{% endif %}>
                     {{ e.full_name }} ({{ e.job_title }})
@@ -49,14 +47,14 @@
         </select>
     </div>
     <div class="col-md-4">
-        <label class="form-label">5. Date</label>
+        <label class="form-label">4. Date</label>
         <input type="date" name="date" class="form-control" min="{{ min_date }}" value="{{ target_date }}">
     </div>
-    <div class="col-md-4 d-flex align-items-end gap-2">
-        <button type="submit" class="btn btn-dark flex-grow-1">Check Available Slots (Q-07)</button>
+    <div class="col-md-8 d-flex align-items-end gap-2">
+        <button type="submit" class="btn btn-dark">Check Available Slots (Q-07)</button>
         {% if employee_id and service_id and target_date %}
             <a class="btn btn-outline-info" target="_blank"
-               href="{{ url_for('appointments.api_slots', employee_id=employee_id, service_id=service_id, date=target_date) }}">JSON</a>
+               href="{{ url_for('appointments.api_slots', employee_id=employee_id, service_id=service_id, date=target_date) }}">View Slots JSON</a>
         {% endif %}
     </div>
 </form>
@@ -75,7 +73,6 @@
 <div class="d-flex flex-wrap gap-2">
     {% for slot in slots %}
     <form method="post" action="{{ url_for('appointments.book') }}">
-        <input type="hidden" name="customer_id" value="{{ customer_id }}">
         <input type="hidden" name="business_id" value="{{ business_id }}">
         <input type="hidden" name="service_id" value="{{ service_id }}">
         <input type="hidden" name="employee_id" value="{{ employee_id }}">

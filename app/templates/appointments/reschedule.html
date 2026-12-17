@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">Reschedule Appointment #{{ appt.appointment_id }}</h1>
-    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index', customer_id=appt.customer_id) }}">Back</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Back</a>
 </div>
 
 <div class="card mb-4">

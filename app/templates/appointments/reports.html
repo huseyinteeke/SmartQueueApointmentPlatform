@@ -2,18 +2,30 @@
 {% block title %}Appointment &amp; Review Reports - Smart Queue{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
     <h1 class="h3 mb-0">Business Reports (Q-08 &amp; Q-11)</h1>
-    <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Back to Appointments</a>
+    <div class="btn-group">
+        <a class="btn btn-outline-secondary"
+           href="{{ url_for('appointments.business_schedule', business_id=selected_business.business_id if selected_business else None) }}">
+           Business Schedule
+        </a>
+        {% if selected_business and selected_business.is_active %}
+            <a class="btn btn-outline-secondary"
+               href="{{ url_for('appointments.list_reviews', business_id=selected_business.business_id) }}">Reviews</a>
+        {% endif %}
+    </div>
 </div>
 
+{% if not selected_business %}
+    <div class="alert alert-info">You do not have any businesses registered yet.</div>
+{% else %}
 <form method="get" class="row g-2 align-items-end p-3 bg-light border rounded mb-4">
     <div class="col-md-6">
         <label class="form-label">Select Business</label>
         <select name="business_id" class="form-select" onchange="this.form.submit()">
             {% for b in businesses %}
-                <option value="{{ b.business_id }}" {% if selected_business and b.business_id == selected_business.business_id %}selected{% endif %}>
-                    {{ b.name }} ({{ b.city }})
+                <option value="{{ b.business_id }}" {% if b.business_id == selected_business.business_id %}selected{% endif %}>
+                    {{ b.name }} ({{ b.city }}){% if not b.is_active %} [Inactive]{% endif %}
                 </option>
             {% endfor %}
         </select>
@@ -96,4 +108,5 @@
         {% endif %}
     </div>
 </div>
+{% endif %}
 {% endblock %}

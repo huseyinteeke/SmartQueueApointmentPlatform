@@ -2,7 +2,7 @@
 {% block title %}{{ 'Edit Review' if review else 'Write Review' }} - Smart Queue{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-3">{{ 'Edit Review' if review else 'Write a Review' }} (FR-27)</h1>
+<h1 class="h3 mb-3">{{ 'Edit Review' if review else 'Write a Review' }}</h1>
 
 <div class="card mb-4">
     <div class="card-body">
@@ -30,7 +30,7 @@
     </div>
     <div class="d-flex gap-2">
         <button type="submit" class="btn btn-success">{{ 'Update Review' if review else 'Submit Review' }}</button>
-        <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index', customer_id=appt.customer_id) }}">Cancel</a>
+        <a class="btn btn-outline-secondary" href="{{ url_for('appointments.index') }}">Cancel</a>
     </div>
 </form>
 {% endblock %}

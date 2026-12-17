@@ -24,8 +24,14 @@
             </ul>
             <div class="d-flex flex-wrap gap-2">
                 <a class="btn btn-primary" href="{{ url_for('services.list_buss_service', business_id=b['business_id']) }}">List Services</a>
+                {% if g.user and g.user.role == 'customer' %}
+                <a class="btn btn-success" href="{{ url_for('appointments.book', business_id=b['business_id']) }}">Book Appointment</a>
+                {% endif %}
                 <a class="btn btn-outline-primary" href="{{ url_for('queues.public_display', business_id=b['business_id']) }}">Virtual Queues</a>
+                <a class="btn btn-outline-success" href="{{ url_for('appointments.list_reviews', business_id=b['business_id']) }}">Reviews</a>
                 {% if can_edit %}
+                <a class="btn btn-outline-secondary" href="{{ url_for('appointments.business_schedule', business_id=b['business_id']) }}">Appointment Schedule</a>
+                <a class="btn btn-outline-info" href="{{ url_for('appointments.reports', business_id=b['business_id']) }}">Appointment Reports</a>
                 <a class="btn btn-outline-secondary" href="{{ url_for('services.manage_categories', business_id=b['business_id']) }}">Manage Categories</a>
                 <a class="btn btn-outline-info" href="{{ url_for('services.service_report', business_id=b['business_id']) }}">Service Report</a>
                 <a class="btn btn-outline-secondary" href="{{ url_for('businesses.edit', business_id=b['business_id']) }}">Edit business</a>
