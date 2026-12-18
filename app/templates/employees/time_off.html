@@ -41,7 +41,8 @@
                 <td>{{ 'Sick leave' if period.reason == 'sick' else period.reason|capitalize }}</td>
                 <td>{{ period.note or '—' }}</td>
                 <td>
-                    <form method="post" action="{{ url_for('employees.delete_time_off', time_off_id=period.time_off_id) }}">
+                    <form method="post" action="{{ url_for('employees.delete_time_off', time_off_id=period.time_off_id) }}"
+                          onsubmit="return confirm('Remove this time-off entry?');">
                         <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>
                     </form>
                 </td>

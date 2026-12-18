@@ -5,7 +5,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
     <div>
         <h1 class="h3 mb-0">
-            {% if is_employee %}My Assigned Appointments{% else %}Business Appointment Schedule{% endif %}
+            {% if is_employee %}My Schedule{% else %}Business Appointment Schedule{% endif %}
         </h1>
         {% if selected_business %}
             <small class="text-muted">
@@ -31,6 +31,30 @@
 {% if not selected_business %}
     <div class="alert alert-info">You do not have any businesses registered yet.</div>
 {% else %}
+{% if is_employee %}
+<section class="mb-4">
+    <h2 class="h5">Weekly Working Hours</h2>
+    {% if weekly_shifts %}
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light"><tr><th scope="col">Day</th><th scope="col">Start</th><th scope="col">End</th></tr></thead>
+            <tbody>
+                {% for shift in weekly_shifts %}
+                <tr>
+                    <th scope="row">{{ shift.day_name }}</th>
+                    <td>{{ shift.start_str }}</td>
+                    <td>{{ shift.end_str }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-muted">No weekly shifts have been assigned.</p>
+    {% endif %}
+</section>
+<h2 class="h5">{{ "Today's Appointments" if selected_date == today else "Assigned Appointments" }}</h2>
+{% endif %}
 <form method="get" class="row g-2 align-items-end p-3 bg-light border rounded mb-4">
     {% if not is_employee %}
     <div class="col-md-3">
@@ -73,8 +97,8 @@
         </select>
     </div>
     <div class="col-md-2">
-        <label class="form-label">Date</label>
-        <input type="date" name="date" class="form-control" value="{{ selected_date }}">
+        <label class="form-label" for="schedule-date">Date</label>
+        <input type="date" id="schedule-date" name="date" class="form-control" value="{{ selected_date }}">
     </div>
     <div class="col-md-1">
         <button type="submit" class="btn btn-dark w-100">Go</button>
@@ -107,6 +131,9 @@
                 <td>
                     {% if a.status == 'confirmed' %}
                     <form method="post" action="{{ url_for('appointments.update_status', appointment_id=a.appointment_id) }}" class="d-flex gap-1">
+                        {% if is_employee %}
+                        <input type="hidden" name="return_date" value="{{ selected_date }}">
+                        {% endif %}
                         <select name="status" class="form-select form-select-sm" style="width: 130px;">
                             {% for st in final_statuses %}
                                 <option value="{{ st }}">{{ st }}</option>

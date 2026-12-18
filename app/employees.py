@@ -64,7 +64,7 @@ def get_service_employees(service_id):
 
 @contextmanager
 def _lock_employee(employee_id):
-    """Serialize shift and time-off creation with booking and rescheduling."""
+    """Serialize changes to employee availability with booking and rescheduling."""
     db = get_db()
     cursor = db.cursor(buffered=True)
     try:
@@ -206,72 +206,159 @@ def deactivate(employee_id):
 
 # ── FR-17: Weekly schedule ────────────────────────────────────────────────────
 
-@bp.route("/employees/<int:employee_id>/schedule", methods=["GET", "POST"])
-@roles_required("owner", "admin")
-def schedule(employee_id):
-    emp, business = _require_managed_employee(employee_id)
+def _get_shift_or_404(schedule_id):
+    shift = query(
+        "SELECT schedule_id, employee_id, day_of_week, "
+        "       TIME_FORMAT(start_time, '%H:%i:%S') AS start_time, "
+        "       TIME_FORMAT(end_time, '%H:%i:%S') AS end_time "
+        "FROM employee_schedules WHERE schedule_id = %s",
+        (schedule_id,), one=True,
+    )
+    if shift is None:
+        abort(404)
+    return shift
 
-    if request.method == "POST":
-        day = request.form.get("day_of_week", type=int)
-        start_time = _form_time(request.form.get("start_time", "").strip())
-        end_time = _form_time(request.form.get("end_time", "").strip())
 
-        if day is None or not 0 <= day <= 6:
-            flash("Select a valid day.", "danger")
-        elif start_time is None or end_time is None:
-            flash("Enter valid start and end times.", "danger")
-        elif start_time >= end_time:
-            flash("End time must be after start time.", "danger")
+def _lock_shift(cursor, schedule_id, employee_id):
+    cursor.execute(
+        "SELECT schedule_id FROM employee_schedules WHERE schedule_id = %s AND employee_id = %s FOR UPDATE",
+        (schedule_id, employee_id),
+    )
+    if cursor.fetchone() is None:
+        abort(404)
+
+
+def _shift_change_conflicts(cursor, schedule_id, day=None, start_time=None, end_time=None):
+    """Check whether editing or removing the shift would leave any confirmed booking uncovered."""
+    cursor.execute(
+        """
+        SELECT 1
+        FROM employee_schedules AS original_shift
+        JOIN appointments AS a ON a.employee_id = original_shift.employee_id
+        WHERE original_shift.schedule_id = %s
+          AND a.status = 'confirmed'
+          AND a.appointment_date >= CURRENT_DATE
+          AND TIMESTAMP(a.appointment_date, a.end_time) > CURRENT_TIMESTAMP
+          AND WEEKDAY(a.appointment_date) = original_shift.day_of_week
+          AND a.start_time >= original_shift.start_time AND a.end_time <= original_shift.end_time
+          AND (%s IS NULL OR WEEKDAY(a.appointment_date) <> %s OR a.start_time < %s OR a.end_time > %s)
+          AND NOT EXISTS (
+              SELECT 1 FROM employee_schedules AS other_shift
+              WHERE other_shift.employee_id = a.employee_id
+                AND other_shift.schedule_id <> original_shift.schedule_id
+                AND other_shift.day_of_week = original_shift.day_of_week
+                AND other_shift.start_time <= a.start_time AND other_shift.end_time >= a.end_time
+              FOR SHARE
+          )
+        LIMIT 1 FOR UPDATE
+        """,
+        (schedule_id, day, day, start_time, end_time),
+    )
+    return cursor.fetchone() is not None
+
+
+def _save_shift(employee_id, business_id, schedule_id=None):
+    day = request.form.get("day_of_week", type=int)
+    start_time = _form_time(request.form.get("start_time", "").strip())
+    end_time = _form_time(request.form.get("end_time", "").strip())
+
+    if day is None or not 0 <= day <= 6:
+        return "Select a valid day."
+    if start_time is None or end_time is None:
+        return "Enter valid start and end times."
+    if start_time >= end_time:
+        return "End time must be after start time."
+
+    with _lock_employee(employee_id) as cursor:
+        if schedule_id is not None:
+            _lock_shift(cursor, schedule_id, employee_id)
+        cursor.execute(
+            "SELECT 1 FROM business_hours WHERE business_id = %s AND day_of_week = %s "
+            "AND is_closed = FALSE AND open_time <= %s AND close_time >= %s FOR UPDATE",
+            (business_id, day, start_time, end_time),
+        )
+        if cursor.fetchone() is None:
+            return "The shift must be inside business opening hours."
+        cursor.execute(
+            "SELECT 1 FROM employee_schedules WHERE employee_id = %s AND day_of_week = %s "
+            "AND start_time < %s AND end_time > %s AND (%s IS NULL OR schedule_id <> %s) LIMIT 1 FOR UPDATE",
+            (employee_id, day, end_time, start_time, schedule_id, schedule_id),
+        )
+        if cursor.fetchone():
+            return "The shift overlaps an existing shift."
+        if schedule_id is None:
+            cursor.execute(
+                "INSERT INTO employee_schedules (employee_id, day_of_week, start_time, end_time) "
+                "VALUES (%s, %s, %s, %s)",
+                (employee_id, day, start_time, end_time),
+            )
         else:
-            with _lock_employee(employee_id) as cursor:
-                cursor.execute(
-                    "SELECT 1 FROM business_hours WHERE business_id = %s AND day_of_week = %s "
-                    "AND is_closed = FALSE AND open_time <= %s AND close_time >= %s FOR UPDATE",
-                    (business["business_id"], day, start_time, end_time),
-                )
-                within_hours = cursor.fetchone() is not None
-                cursor.execute(
-                    "SELECT 1 FROM employee_schedules WHERE employee_id = %s AND day_of_week = %s "
-                    "AND start_time < %s AND end_time > %s LIMIT 1 FOR UPDATE",
-                    (employee_id, day, end_time, start_time),
-                )
-                if not within_hours:
-                    flash("The shift must be inside business opening hours.", "danger")
-                elif cursor.fetchone():
-                    flash("The shift overlaps an existing shift.", "danger")
-                else:
-                    cursor.execute(
-                        "INSERT INTO employee_schedules (employee_id, day_of_week, start_time, end_time) "
-                        "VALUES (%s, %s, %s, %s)",
-                        (employee_id, day, start_time, end_time),
-                    )
-                    flash("Shift added.", "success")
-                    return redirect(url_for("employees.schedule", employee_id=employee_id))
+            if _shift_change_conflicts(cursor, schedule_id, day, start_time, end_time):
+                return "This change would leave a confirmed appointment outside working hours."
+            cursor.execute(
+                "UPDATE employee_schedules SET day_of_week = %s, start_time = %s, end_time = %s "
+                "WHERE schedule_id = %s AND employee_id = %s",
+                (day, start_time, end_time, schedule_id, employee_id),
+            )
+    return None
 
+
+def _render_schedule(emp, business, editing_shift=None):
     schedules = query(
         "SELECT es.schedule_id, es.day_of_week, TIME_FORMAT(es.start_time, '%H:%i') AS start_time, "
         "       TIME_FORMAT(es.end_time, '%H:%i') AS end_time "
         "FROM employee_schedules AS es WHERE es.employee_id = %s ORDER BY es.day_of_week, es.start_time",
-        (employee_id,))
+        (emp["employee_id"],))
 
+    form = request.form if request.method == "POST" else editing_shift or {}
     return render_template("employees/schedule.html", emp=emp, b=business,
-                           schedules=schedules, day_names=DAY_NAMES, form=request.form)
+                           schedules=schedules, day_names=DAY_NAMES, form=form, editing_shift=editing_shift)
+
+
+@bp.route("/employees/<int:employee_id>/schedule", methods=["GET", "POST"])
+@roles_required("owner", "admin")
+def schedule(employee_id):
+    emp, business = _require_managed_employee(employee_id)
+    if request.method == "POST":
+        error = _save_shift(employee_id, business["business_id"])
+        if error is None:
+            flash("Shift added.", "success")
+            return redirect(url_for("employees.schedule", employee_id=employee_id))
+        flash(error, "danger")
+    return _render_schedule(emp, business)
+
+
+@bp.route("/employees/schedules/<int:schedule_id>/edit", methods=["GET", "POST"])
+@roles_required("owner", "admin")
+def edit_schedule(schedule_id):
+    shift = _get_shift_or_404(schedule_id)
+    employee_id = shift["employee_id"]
+    emp, business = _require_managed_employee(employee_id)
+    if request.method == "POST":
+        error = _save_shift(employee_id, business["business_id"], schedule_id)
+        if error is None:
+            flash("Shift updated.", "success")
+            return redirect(url_for("employees.schedule", employee_id=employee_id))
+        flash(error, "danger")
+    return _render_schedule(emp, business, editing_shift=shift)
 
 
 @bp.route("/employees/schedules/<int:schedule_id>/delete", methods=["POST"])
 @roles_required("owner", "admin")
 def delete_schedule(schedule_id):
-    row = query(
-        "SELECT es.schedule_id, es.employee_id, e.business_id "
-        "FROM employee_schedules es JOIN employees e ON e.employee_id = es.employee_id "
-        "WHERE es.schedule_id = %s",
-        (schedule_id,), one=True)
-    if row is None:
-        abort(404)
-    _require_managed_business(row["business_id"])
-    execute("DELETE FROM employee_schedules WHERE schedule_id = %s", (schedule_id,))
-    flash("Shift removed.", "success")
-    return redirect(url_for("employees.schedule", employee_id=row["employee_id"]))
+    employee_id = _get_shift_or_404(schedule_id)["employee_id"]
+    _require_managed_employee(employee_id)
+    with _lock_employee(employee_id) as cursor:
+        _lock_shift(cursor, schedule_id, employee_id)
+        if _shift_change_conflicts(cursor, schedule_id):
+            flash("This shift has confirmed appointments and cannot be removed.", "danger")
+        else:
+            cursor.execute(
+                "DELETE FROM employee_schedules WHERE schedule_id = %s AND employee_id = %s",
+                (schedule_id, employee_id),
+            )
+            flash("Shift removed.", "success")
+    return redirect(url_for("employees.schedule", employee_id=employee_id))
 
 
 # ── FR-18: Time off ───────────────────────────────────────────────────────────
