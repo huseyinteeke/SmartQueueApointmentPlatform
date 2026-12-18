@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Schedule - {{ emp.full_name }}{% endblock %}
+{% block content %}
+<a class="btn btn-outline-secondary mb-3" href="{{ url_for('employees.manage', business_id=b.business_id) }}">&larr; Manage Employees</a>
+<h1 class="h3">Weekly Schedule</h1>
+<p class="text-muted">{{ emp.full_name }} · {{ b.name }}</p>
+
+<form method="post" class="card card-body mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-sm-4">
+            <label class="form-label" for="day_of_week">Day</label>
+            <select class="form-select" id="day_of_week" name="day_of_week" required>
+                <option value="">Select a day</option>
+                {% for day in day_names %}
+                <option value="{{ loop.index0 }}" {% if form.get('day_of_week') == loop.index0|string %}selected{% endif %}>{{ day }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm">
+            <label class="form-label" for="start_time">Start time</label>
+            <input class="form-control" id="start_time" name="start_time" type="time" value="{{ form.get('start_time', '') }}" required>
+        </div>
+        <div class="col-sm">
+            <label class="form-label" for="end_time">End time</label>
+            <input class="form-control" id="end_time" name="end_time" type="time" value="{{ form.get('end_time', '') }}" required>
+        </div>
+        <div class="col-sm-auto">
+            <button class="btn btn-primary" type="submit">Add Shift</button>
+        </div>
+    </div>
+</form>
+
+{% if schedules %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-light"><tr><th>Day</th><th>Start</th><th>End</th><th>Action</th></tr></thead>
+        <tbody>
+            {% for shift in schedules %}
+            <tr>
+                <th scope="row">{{ day_names[shift.day_of_week] }}</th>
+                <td>{{ shift.start_time }}</td>
+                <td>{{ shift.end_time }}</td>
+                <td>
+                    <form method="post" action="{{ url_for('employees.delete_schedule', schedule_id=shift.schedule_id) }}">
+                        <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted">No weekly shifts have been added.</p>
+{% endif %}
+{% endblock %}

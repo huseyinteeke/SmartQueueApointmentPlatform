@@ -30,6 +30,10 @@
                 <a class="btn btn-outline-primary" href="{{ url_for('queues.public_display', business_id=b['business_id']) }}">Virtual Queues</a>
                 <a class="btn btn-outline-success" href="{{ url_for('appointments.list_reviews', business_id=b['business_id']) }}">Reviews</a>
                 {% if can_edit %}
+                <a class="btn btn-outline-secondary" href="{{ url_for('employees.manage', business_id=b['business_id']) }}">Manage Employees</a>
+                {% if g.user.role == 'owner' %}
+                <a class="btn btn-outline-info" href="{{ url_for('employee_reports.report', business_id=b['business_id']) }}">Employee Report</a>
+                {% endif %}
                 <a class="btn btn-outline-secondary" href="{{ url_for('appointments.business_schedule', business_id=b['business_id']) }}">Appointment Schedule</a>
                 <a class="btn btn-outline-info" href="{{ url_for('appointments.reports', business_id=b['business_id']) }}">Appointment Reports</a>
                 <a class="btn btn-outline-secondary" href="{{ url_for('services.manage_categories', business_id=b['business_id']) }}">Manage Categories</a>

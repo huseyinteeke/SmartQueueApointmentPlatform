@@ -6,6 +6,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 
 from app.auth import login_required, roles_required
 from app.db import get_db, query
+from app.employees import get_service_employees
 
 bp = Blueprint("appointments", __name__, url_prefix="/appointments")
 
@@ -505,17 +506,7 @@ def book():
 
     employees = []
     if service_id:
-        employees = query(
-            """
-            SELECT e.employee_id, u.full_name, e.job_title
-            FROM employees e
-            JOIN users u ON u.user_id = e.user_id
-            JOIN employee_services ev ON ev.employee_id = e.employee_id
-            WHERE ev.service_id = %s AND e.is_active = TRUE AND u.is_active = TRUE
-            ORDER BY u.full_name
-            """,
-            (service_id,),
-        )
+        employees = get_service_employees(service_id)
         valid_emp_ids = {e["employee_id"] for e in employees}
         if employee_id not in valid_emp_ids:
             employee_id = employees[0]["employee_id"] if employees else None

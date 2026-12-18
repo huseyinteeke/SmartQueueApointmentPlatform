@@ -38,6 +38,9 @@ def create_app():
     from app.employees import bp as employees_bp
     app.register_blueprint(employees_bp)
 
+    from app.employee_reports import bp as employee_reports_bp
+    app.register_blueprint(employee_reports_bp)
+
     from app.queues import bp as queues_bp
     app.register_blueprint(queues_bp)
 
