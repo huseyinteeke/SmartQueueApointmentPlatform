@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Employees - {{ b.name }}{% endblock %}
+{% block content %}
+<a class="btn btn-outline-secondary mb-3" href="{{ url_for('businesses.detail', business_id=b.business_id) }}">&larr; {{ b.name }}</a>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="h3 mb-0">Employees</h1>
+    <div class="d-flex flex-wrap gap-2">
+        {% if g.user.role == 'owner' %}
+        <a class="btn btn-outline-primary" href="{{ url_for('employee_reports.report', business_id=b.business_id) }}">Employee Report</a>
+        {% endif %}
+        <a class="btn btn-primary" href="{{ url_for('employees.create', business_id=b.business_id) }}">Add Employee</a>
+    </div>
+</div>
+
+{% if employees %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-light">
+            <tr><th>Name</th><th>Contact</th><th>Job title</th><th>Hire date</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+            {% for emp in employees %}
+            <tr>
+                <th scope="row">{{ emp.full_name }}</th>
+                <td>{{ emp.email }}{% if emp.phone %}<br>{{ emp.phone }}{% endif %}</td>
+                <td>
+                    <form method="post" action="{{ url_for('employees.edit_title', employee_id=emp.employee_id) }}" class="d-flex gap-2">
+                        <input class="form-control form-control-sm" name="job_title" value="{{ emp.job_title }}" aria-label="Job title for {{ emp.full_name }}" maxlength="60" required>
+                        <button class="btn btn-sm btn-outline-primary" type="submit">Save</button>
+                    </form>
+                </td>
+                <td>{{ emp.hire_date }}</td>
+                <td>{{ 'Active' if emp.is_active else 'Inactive' }}</td>
+                <td>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('employees.schedule', employee_id=emp.employee_id) }}">Schedule</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('employees.time_off', employee_id=emp.employee_id) }}">Time Off</a>
+                        {% if emp.is_active %}
+                        <form method="post" action="{{ url_for('employees.deactivate', employee_id=emp.employee_id) }}"
+                              onsubmit="return confirm('Deactivate this employee?');">
+                            <button class="btn btn-sm btn-outline-danger" type="submit">Deactivate</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted">No employees have been added to this business.</p>
+{% endif %}
+{% endblock %}

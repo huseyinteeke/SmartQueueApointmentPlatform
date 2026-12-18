@@ -41,7 +41,7 @@
             {% if not employees %}<option value="">No assigned employees</option>{% endif %}
             {% for e in employees %}
                 <option value="{{ e.employee_id }}" {% if e.employee_id == employee_id %}selected{% endif %}>
-                    {{ e.full_name }} ({{ e.job_title }})
+                    {{ e.full_name }} ({{ e.job_title }}) · {% if e.average_rating is not none %}{{ e.average_rating }} / 5{% else %}No reviews yet{% endif %}
                 </option>
             {% endfor %}
         </select>

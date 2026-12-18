@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Employee Report - {{ b.name }}{% endblock %}
+{% block content %}
+<a class="btn btn-outline-secondary mb-3" href="{{ url_for('employees.manage', business_id=b.business_id) }}">&larr; Manage Employees</a>
+<h1 class="h3">Employee Report</h1>
+<p class="text-muted">{{ b.name }}</p>
+
+<form method="get" class="card card-body mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-sm">
+            <label class="form-label" for="start_date">Start date</label>
+            <input class="form-control" id="start_date" name="start_date" type="date" value="{{ start_date }}" required>
+        </div>
+        <div class="col-sm">
+            <label class="form-label" for="end_date">End date</label>
+            <input class="form-control" id="end_date" name="end_date" type="date" value="{{ end_date }}" required>
+        </div>
+        <div class="col-sm-auto">
+            <button class="btn btn-primary" type="submit">Run Report</button>
+        </div>
+    </div>
+</form>
+
+{% if error %}
+<p class="alert alert-danger" role="alert">{{ error }}</p>
+{% else %}
+<h2 class="h5">Employee Performance (Q-05)</h2>
+{% if performance %}
+<div class="table-responsive mb-4">
+    <table class="table table-hover align-middle">
+        <thead class="table-light">
+            <tr><th>Employee</th><th>Job title</th><th>Completed appointments</th><th>No-shows</th><th>Reviews</th><th>Average rating</th></tr>
+        </thead>
+        <tbody>
+            {% for row in performance %}
+            <tr>
+                <th scope="row">{{ row.employee_name }}{% if not row.is_active %} (inactive){% endif %}</th>
+                <td>{{ row.job_title }}</td>
+                <td>{{ row.completed_count }}</td>
+                <td>{{ row.no_show_count }}</td>
+                <td>{{ row.review_count }}</td>
+                <td>{% if row.average_rating is not none %}{{ row.average_rating }} / 5{% else %}No reviews{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted mb-4">This business has no employees.</p>
+{% endif %}
+
+<h2 class="h5">Employees Rated Above the Business Average (Q-06)</h2>
+{% if above_average %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-light"><tr><th>Employee</th><th>Reviews</th><th>Employee rating</th><th>Business rating</th></tr></thead>
+        <tbody>
+            {% for row in above_average %}
+            <tr>
+                <th scope="row">{{ row.employee_name }}</th>
+                <td>{{ row.review_count }}</td>
+                <td>{{ row.employee_average_rating }} / 5</td>
+                <td>{{ row.business_average_rating }} / 5</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted">No employees rated above the business average in this date range.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

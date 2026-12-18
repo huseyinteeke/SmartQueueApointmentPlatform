@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Time Off - {{ emp.full_name }}{% endblock %}
+{% block content %}
+<a class="btn btn-outline-secondary mb-3" href="{{ url_for('employees.manage', business_id=b.business_id) }}">&larr; Manage Employees</a>
+<h1 class="h3">Time Off</h1>
+<p class="text-muted">{{ emp.full_name }} · {{ b.name }}</p>
+
+<form method="post" class="card card-body mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-sm">
+            <label class="form-label" for="start_date">Start date</label>
+            <input class="form-control" id="start_date" name="start_date" type="date" value="{{ form.get('start_date', '') }}" required>
+        </div>
+        <div class="col-sm">
+            <label class="form-label" for="end_date">End date</label>
+            <input class="form-control" id="end_date" name="end_date" type="date" value="{{ form.get('end_date', '') }}" required>
+        </div>
+        <div class="col-sm">
+            <label class="form-label" for="reason">Reason</label>
+            <select class="form-select" id="reason" name="reason" required>
+                {% for reason, label in [('vacation', 'Vacation'), ('sick', 'Sick leave'), ('other', 'Other')] %}
+                <option value="{{ reason }}" {% if form.get('reason') == reason %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-auto">
+            <button class="btn btn-primary" type="submit">Record Time Off</button>
+        </div>
+    </div>
+</form>
+
+{% if periods %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-light"><tr><th>Start date</th><th>End date</th><th>Reason</th><th>Note</th><th>Action</th></tr></thead>
+        <tbody>
+            {% for period in periods %}
+            <tr>
+                <td>{{ period.start_date }}</td>
+                <td>{{ period.end_date }}</td>
+                <td>{{ 'Sick leave' if period.reason == 'sick' else period.reason|capitalize }}</td>
+                <td>{{ period.note or '—' }}</td>
+                <td>
+                    <form method="post" action="{{ url_for('employees.delete_time_off', time_off_id=period.time_off_id) }}"
+                          onsubmit="return confirm('Remove this time-off entry?');">
+                        <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted">No time off has been recorded.</p>
+{% endif %}
+{% endblock %}

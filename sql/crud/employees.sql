@@ -89,3 +89,64 @@ JOIN businesses AS b ON b.business_id = e.business_id
 WHERE u.user_id = @new_user_id;
 
 ROLLBACK;
+
+-- FR-16: A business owner deactivates or removes an employee.
+SET @employee_id = NULL;
+SET @owner_user_id = NULL;
+
+-- Pick an active employee for the demo.
+SELECT e.employee_id, o.user_id
+INTO @employee_id, @owner_user_id
+FROM employees AS e
+JOIN businesses AS b ON b.business_id = e.business_id
+JOIN business_owners AS o ON o.owner_id = b.owner_id
+WHERE e.is_active = TRUE
+ORDER BY e.employee_id
+LIMIT 1;
+
+START TRANSACTION;
+
+-- Lock the employee row while checking appointments and changing status.
+SELECT employee_id
+FROM employees
+WHERE employee_id = @employee_id
+FOR UPDATE;
+
+-- Deactivate only when there are no upcoming confirmed appointments.
+UPDATE employees AS e
+JOIN businesses AS b ON b.business_id = e.business_id
+JOIN business_owners AS o ON o.owner_id = b.owner_id
+SET e.is_active = FALSE
+WHERE e.employee_id = @employee_id
+  AND o.user_id = @owner_user_id
+  AND e.is_active = TRUE
+  AND NOT EXISTS (
+      SELECT 1
+      FROM appointments AS a
+      WHERE a.employee_id = e.employee_id
+        AND a.status = 'confirmed'
+        AND TIMESTAMP(a.appointment_date, a.start_time) >= CURRENT_TIMESTAMP
+  );
+
+SELECT ROW_COUNT() AS employees_deactivated;
+
+SELECT employee_id, job_title, is_active
+FROM employees
+WHERE employee_id = @employee_id;
+
+-- Remove the staff record only when it has no appointment history.
+DELETE e
+FROM employees AS e
+JOIN businesses AS b ON b.business_id = e.business_id
+JOIN business_owners AS o ON o.owner_id = b.owner_id
+WHERE e.employee_id = @employee_id
+  AND o.user_id = @owner_user_id
+  AND NOT EXISTS (
+      SELECT 1
+      FROM appointments AS a
+      WHERE a.employee_id = e.employee_id
+  );
+
+SELECT ROW_COUNT() AS employees_removed;
+
+ROLLBACK;

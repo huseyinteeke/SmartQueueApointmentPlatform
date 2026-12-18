@@ -6,6 +6,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 
 from app.auth import login_required, roles_required
 from app.db import get_db, query
+from app.employees import get_service_employees
 
 bp = Blueprint("appointments", __name__, url_prefix="/appointments")
 
@@ -402,7 +403,7 @@ def book():
                 flash("Selected time falls outside business opening hours.", "danger")
                 return redirect(redirect_url)
 
-            # 5) Verify employee shift
+            # 5) Read the current shift after locking the employee.
             cur.execute(
                 """
                 SELECT 1
@@ -411,6 +412,7 @@ def book():
                   AND day_of_week = WEEKDAY(%s)
                   AND start_time <= %s
                   AND end_time >= %s
+                FOR SHARE
                 """,
                 (employee_id, appt_date_str, start_t, end_t),
             )
@@ -505,17 +507,7 @@ def book():
 
     employees = []
     if service_id:
-        employees = query(
-            """
-            SELECT e.employee_id, u.full_name, e.job_title
-            FROM employees e
-            JOIN users u ON u.user_id = e.user_id
-            JOIN employee_services ev ON ev.employee_id = e.employee_id
-            WHERE ev.service_id = %s AND e.is_active = TRUE AND u.is_active = TRUE
-            ORDER BY u.full_name
-            """,
-            (service_id,),
-        )
+        employees = get_service_employees(service_id)
         valid_emp_ids = {e["employee_id"] for e in employees}
         if employee_id not in valid_emp_ids:
             employee_id = employees[0]["employee_id"] if employees else None
@@ -658,6 +650,7 @@ def reschedule(appointment_id):
                 SELECT 1 FROM employee_schedules
                 WHERE employee_id = %s AND day_of_week = WEEKDAY(%s)
                   AND start_time <= %s AND end_time >= %s
+                FOR SHARE
                 """,
                 (appt["employee_id"], new_date_str, new_start_t, new_end_t),
             )
@@ -774,7 +767,7 @@ def cancel(appointment_id):
     return redirect(url_for("appointments.index"))
 
 
-# ---------------------------------------------------------------- Business / Employee Schedule & Status Update (FR-24, FR-25)
+# ---------------------------------------------------------------- Business / Employee Schedule & Status Update (FR-20, FR-24, FR-25)
 @bp.route("/schedule")
 @roles_required("owner", "employee", "admin")
 def business_schedule():
@@ -783,18 +776,21 @@ def business_schedule():
     req_employee_id = request.args.get("employee_id", type=int)
     service_id = request.args.get("service_id", type=int)
     status_filter = request.args.get("status", "").strip()
-    date_filter = request.args.get("date", "").strip()
+    today = date.today().isoformat()
+    default_date = today if role == "employee" else ""
+    date_filter = request.args.get("date", default_date).strip()
 
     if date_filter:
         try:
             date.fromisoformat(date_filter)
         except ValueError:
             flash("Invalid date filter ignored. Use YYYY-MM-DD.", "warning")
-            date_filter = ""
+            date_filter = default_date
 
     businesses = []
     selected_business = None
     employee_id = req_employee_id
+    weekly_shifts = []
 
     if role == "employee":
         emp = query(
@@ -825,6 +821,7 @@ def business_schedule():
         }
         businesses = [selected_business]
         employee_id = emp["employee_id"]
+        weekly_shifts = _get_employee_schedules(employee_id)
     elif role == "owner":
         businesses = _get_owned_businesses(g.user["user_id"])
         owned_ids = {b["business_id"] for b in businesses}
@@ -888,7 +885,10 @@ def business_schedule():
         if date_filter:
             sql += " AND a.appointment_date = %s"
             params.append(date_filter)
-        sql += " ORDER BY a.appointment_date DESC, a.start_time DESC LIMIT 60"
+        if role == "employee" and date_filter:
+            sql += " ORDER BY a.start_time, a.appointment_id"
+        else:
+            sql += " ORDER BY a.appointment_date DESC, a.start_time DESC LIMIT 60"
 
         appointments = query(sql, tuple(params))
         for a in appointments:
@@ -906,6 +906,8 @@ def business_schedule():
         selected_service_id=service_id,
         selected_status=status_filter,
         selected_date=date_filter,
+        today=today,
+        weekly_shifts=weekly_shifts,
         statuses=VALID_STATUSES,
         final_statuses=FINAL_STATUSES,
         is_employee=(role == "employee"),
@@ -946,6 +948,8 @@ def update_status(appointment_id):
             abort(403)
 
     redirect_kwargs = {} if role == "employee" else {"business_id": appt["business_id"]}
+    if role == "employee" and "return_date" in request.form:
+        redirect_kwargs["date"] = request.form["return_date"]
 
     # Only allow transitioning confirmed appointments to a terminal status
     # (prevents double-booking via re-confirming and preserves review integrity)
