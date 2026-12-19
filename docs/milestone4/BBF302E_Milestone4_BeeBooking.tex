@@ -1,0 +1,500 @@
+% BBF 302E Milestone 4 Final Project Report — team BeeBooking.
+% Compile with: pdflatex BBF302E_Milestone4_BeeBooking.tex (run twice for TOC/refs).
+% XeLaTeX and LuaLaTeX are also supported.
+\documentclass[10pt,a4paper]{article}
+\usepackage[a4paper,margin=2cm,headheight=14pt]{geometry}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+  \usepackage{textcomp}
+  \DeclareUnicodeCharacter{00A9}{\textcopyright}
+  \DeclareUnicodeCharacter{00B7}{\textperiodcentered}
+  \DeclareUnicodeCharacter{2013}{--}
+  \DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\else
+  \usepackage{fontspec}
+  \IfFontExistsTF{Calibri}{\setmainfont{Calibri}}{\setmainfont{Carlito}}
+  \IfFontExistsTF{Consolas}{\setmonofont{Consolas}}{}
+\fi
+\usepackage{amssymb}
+\usepackage[table]{xcolor}
+\usepackage{longtable,array,booktabs}
+\usepackage{needspace}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{graphicx}
+
+\definecolor{titleblue}{HTML}{1F3864}
+\definecolor{headblue}{HTML}{2E5597}
+\definecolor{guidegray}{HTML}{808080}
+\definecolor{headgray}{HTML}{DCE6F2}
+\definecolor{codebg}{HTML}{F5F5F5}
+
+\titleformat*{\section}{\Large\bfseries\color{headblue}}
+\titleformat*{\subsection}{\large\bfseries\color{headblue}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\emergencystretch}{3em}
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\_}{\textunderscore\allowbreak{}}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{6pt}
+
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  framesep=4pt,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small BBF 302E · Milestone 4 · Team: BeeBooking}
+\fancyfoot[L]{\small BBF 302E · Milestone 4 · Fall 2026}
+\fancyfoot[R]{\small \thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\begin{document}
+
+{\centering\Huge\bfseries\color{titleblue} BBF 302E Database Systems\par}
+{\centering\Huge\bfseries\color{titleblue} Final Project Report\par}
+\vspace{4pt}
+Milestone 4 · Fall 2026
+
+Submission: Upload the final report to Ninova by 23:59 on December 22, 2026. Only the team leader submits.
+
+\textit{\color{guidegray}Instructions: Replace gray italic guidance and examples with your own content. Add rows and pages as necessary. Sections 2--6 correspond directly to the Milestone 4 Report rubric. Complete all sections, including those without separate grading points. Document the final implemented system. Include all relevant technical details, actual SQL queries, code snippets, readable screenshots and outputs in the corresponding sections. Label and explain evidence and identify relevant source files.}
+
+% ─────────────────────────────────────────────────────────────
+\section*{1. Team and Project Information}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.46\linewidth}|>{\raggedright\arraybackslash}p{0.46\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Field} & \textbf{Details} \\ \hline
+\endhead
+Team name & BeeBooking \\ \hline
+Project topic & Smart Queue \& Appointment Platform \\ \hline
+Team leader & Hüseyin Teke (150230089) \\ \hline
+Team members (names and student IDs) &
+  Hüseyin Teke, 150230089 \newline
+  Efe Karan Hacımustafaoğlu, 150240313 \newline
+  Daniel Ikeoluwa Akosile, 150220936 \newline
+  Yunus Kaan Öztürk, 150230107 \newline
+  Kerem Kavun, 150230014 \\ \hline
+GitHub repository URL & \url{https://github.com/huseyinteeke/SmartQueueApointmentPlatform} \\ \hline
+Relational DBMS & MySQL 8.0.46 (InnoDB engine, utf8mb4 character set) \\ \hline
+\end{longtable}
+
+% ─────────────────────────────────────────────────────────────
+\section*{2. Project Overview and Database Design Documentation [3 Points]}
+
+\needspace{4\baselineskip}\subsection*{2.1 Project Overview}
+
+\textit{\color{guidegray}Describe the project purpose, scope, target users, user roles and main implemented features. Summarize fulfillment of functional and non-functional requirements and identify any incomplete features honestly.}
+
+BeeBooking is a web-based Smart Queue \& Appointment Platform that enables businesses to manage their services, employees, appointments, and walk-in queues through a unified interface. Customers can search for businesses, book appointments, join queues, and leave reviews. Business owners can configure services, manage staff schedules, and monitor performance. Administrators oversee the platform via a dedicated panel.
+
+\textbf{Target users and roles:}
+\begin{itemize}[noitemsep]
+  \item \textbf{Guest} — browse businesses and services publicly
+  \item \textbf{Customer} — book appointments, join queues, write reviews
+  \item \textbf{Employee} — manage their queue desk, view their schedule
+  \item \textbf{Owner} — full CRUD over their business, services, employees, appointments
+  \item \textbf{Admin} — platform-wide statistics, owner verification, role management
+\end{itemize}
+
+\textbf{Fulfilled functional requirements (FR-01 to FR-35):} All 35 FRs defined in Milestone 1 are implemented. Authentication (FR-01/02), business management (FR-03–07), service catalog (FR-08–14), employee management (FR-15–21), appointments and reviews (FR-22–28), and queue management (FR-29–35) are all operational.
+
+\textbf{Incomplete / limited features:} \textit{\color{guidegray}[List honestly any features that are partially implemented or not working as intended.]}
+
+\needspace{4\baselineskip}\subsection*{2.2 Conceptual ER Diagram (Chen/EER Notation)}
+
+\textit{\color{guidegray}Provide the complete conceptual ER diagram using Chen/EER notation. The Conceptual ER Diagram is mandatory for all groups.}
+
+\textbf{[Insert conceptual ER diagram here]} \\
+\textit{\color{guidegray}(See \texttt{docs/milestone2/BeeBooking\_ER.drawio} and exported PNG images in \texttt{docs/milestone2/} for reference. Update to reflect any changes made since Milestone 2.)}
+
+\needspace{4\baselineskip}\subsection*{2.3 Relational Database Diagram (Crow's Foot Notation) -- Optional}
+
+\textit{\color{guidegray}If you have prepared a relational database diagram using Crow's Foot notation, include it here. This is optional and cannot replace Section 2.2.}
+
+\textbf{[Insert relational database diagram here, if applicable.]}
+
+\needspace{4\baselineskip}\subsection*{2.4 ER-to-Relational Mapping and Final Schema}
+
+\textit{\color{guidegray}Explain how all entities and relationships map to relational tables. Provide the complete final relational schema with columns, data types, PKs, FKs and constraints. Include at least 10 meaningful related tables.}
+
+The BeeBooking database contains 14 tables implemented in \texttt{sql/schema.sql}. Key mapping decisions:
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.30\linewidth}|>{\raggedright\arraybackslash}p{0.25\linewidth}|>{\raggedright\arraybackslash}p{0.35\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{ER component} & \textbf{Resulting table(s)} & \textbf{Mapping explanation} \\ \hline
+\endhead
+User (ISA: Customer, Owner, Employee, Admin) & \texttt{users} & Single-table mapping; role column discriminates subtypes. \\ \hline
+BusinessOwner (weak entity of User) & \texttt{business\_owners} & Separate table; \texttt{user\_id} FK to \texttt{users}. \\ \hline
+Business & \texttt{businesses} & \texttt{owner\_id} FK to \texttt{business\_owners}. \\ \hline
+BusinessHours (multivalued) & \texttt{business\_hours} & One row per weekday per business. \\ \hline
+Service & \texttt{services} & \texttt{business\_id} FK to \texttt{businesses}. \\ \hline
+ServiceCategory & \texttt{service\_categories} & Referenced by \texttt{services.category\_id}. \\ \hline
+Employee & \texttt{employees} & \texttt{user\_id} FK to \texttt{users}; \texttt{business\_id} FK to \texttt{businesses}. \\ \hline
+Employee--Service (M:N) & \texttt{employee\_services} & Junction table with both FKs as composite PK. \\ \hline
+EmployeeSchedule & \texttt{employee\_schedules} & Weekly recurring shifts per employee. \\ \hline
+EmployeeTimeOff & \texttt{employee\_time\_off} & Date-range time-off records per employee. \\ \hline
+Appointment & \texttt{appointments} & Links customer, employee, service; status enum. \\ \hline
+Review & \texttt{reviews} & One per appointment; \texttt{owner\_reply} nullable. \\ \hline
+Queue & \texttt{queues} & Linked to a business; status and capacity fields. \\ \hline
+QueueEntry & \texttt{queue\_entries} & Walk-in tickets; \texttt{position} managed via FOR UPDATE. \\ \hline
+\end{longtable}
+
+\textbf{[Insert final relational schema SQL DDL and database structure evidence here]} \\
+\textit{\color{guidegray}(Reference: \texttt{sql/schema.sql})}
+
+\needspace{4\baselineskip}\subsection*{2.5 Changes from Previous Milestones}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Component} & \textbf{Previous version} & \textbf{Final version} & \textbf{Reason} \\ \hline
+\endhead
+\textit{\color{guidegray}[Component]} & \textit{\color{guidegray}[M2/M3 state]} & \textit{\color{guidegray}[M4 final state]} & \textit{\color{guidegray}[Reason]} \\ \hline
+\end{longtable}
+
+% ─────────────────────────────────────────────────────────────
+\section*{3. Normalization Documentation [3 Points]}
+
+\needspace{4\baselineskip}\subsection*{3.1 Functional Dependencies and Keys}
+
+\textit{\color{guidegray}For every final relation, identify its attributes, candidate keys and relevant non-trivial functional dependencies based on business rules.}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.46\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Relation} & \textbf{Candidate key(s)} & \textbf{Functional dependencies} \\ \hline
+\endhead
+\texttt{users} & \texttt{user\_id}, \texttt{email} & \texttt{user\_id} $\rightarrow$ full\_name, email, role, is\_active \\ \hline
+\texttt{businesses} & \texttt{business\_id} & \texttt{business\_id} $\rightarrow$ owner\_id, name, city, category \\ \hline
+\texttt{services} & \texttt{service\_id} & \texttt{service\_id} $\rightarrow$ business\_id, name, price, duration \\ \hline
+\texttt{employees} & \texttt{employee\_id} & \texttt{employee\_id} $\rightarrow$ user\_id, business\_id, job\_title \\ \hline
+\texttt{employee\_services} & (\texttt{employee\_id}, \texttt{service\_id}) & No non-trivial FDs beyond the composite PK. \\ \hline
+\texttt{appointments} & \texttt{appointment\_id} & \texttt{appointment\_id} $\rightarrow$ customer\_id, employee\_id, service\_id, date, status \\ \hline
+\texttt{reviews} & \texttt{review\_id}, \texttt{appointment\_id} & \texttt{review\_id} $\rightarrow$ appointment\_id, rating, comment, owner\_reply \\ \hline
+\texttt{queues} & \texttt{queue\_id} & \texttt{queue\_id} $\rightarrow$ business\_id, name, status, capacity \\ \hline
+\texttt{queue\_entries} & \texttt{entry\_id} & \texttt{entry\_id} $\rightarrow$ queue\_id, customer\_id, position, status \\ \hline
+\textit{\color{guidegray}[remaining tables]} & & \\ \hline
+\end{longtable}
+
+\needspace{4\baselineskip}\subsection*{3.2 Normal Form Analysis}
+
+\textit{\color{guidegray}Demonstrate that each final relation satisfies at least 3NF (or BCNF).}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.28\linewidth}|>{\raggedright\arraybackslash}p{0.18\linewidth}|>{\raggedright\arraybackslash}p{0.44\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Relation} & \textbf{Normal form} & \textbf{Justification} \\ \hline
+\endhead
+\textit{\color{guidegray}[Relation]} & \textit{\color{guidegray}[3NF/BCNF]} & \textit{\color{guidegray}[Justification]} \\ \hline
+\end{longtable}
+
+\needspace{4\baselineskip}\subsection*{3.3 Normalization Process}
+
+\textit{\color{guidegray}For relations requiring decomposition, show the original schema, problematic dependencies, decomposition steps and final relations. If no decomposition was needed, explain why.}
+
+\textbf{[Insert normalization steps and explanations here]}
+
+% ─────────────────────────────────────────────────────────────
+\section*{4. SQL Queries and CRUD Documentation [3 Points]}
+
+\needspace{4\baselineskip}\subsection*{4.1 CRUD Operations}
+
+\textit{\color{guidegray}Document the implemented Create, Read, Update and Delete operations covering the main entities and functional requirements.}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.26\linewidth}|>{\raggedright\arraybackslash}p{0.06\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.18\linewidth}|>{\raggedright\arraybackslash}p{0.16\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Operation / FR ID} & \textbf{C/R/U/D} & \textbf{Role / route} & \textbf{Tables} & \textbf{Member} \\ \hline
+\endhead
+Register user / FR-01 & C & Guest / POST /auth/register & users & Hüseyin Teke \\ \hline
+Login / FR-02 & R & Guest / POST /auth/login & users & Hüseyin Teke \\ \hline
+Create business / FR-04 & C & Owner / POST /businesses/create & businesses, business\_hours & Hüseyin Teke \\ \hline
+Edit business / FR-04 & U & Owner / POST /businesses/\textless id\textgreater/edit & businesses, business\_hours & Hüseyin Teke \\ \hline
+Delete business / FR-04 & D & Owner / POST /businesses/\textless id\textgreater/delete & businesses & Hüseyin Teke \\ \hline
+Create service / FR-08 & C & Owner / POST /services/create & services & Efe Karan \\ \hline
+Edit service / FR-08 & U & Owner / POST /services/\textless id\textgreater/edit & services & Efe Karan \\ \hline
+Delete service / FR-10 & D & Owner / POST /services/\textless id\textgreater/delete & services & Efe Karan \\ \hline
+Assign employee to service / FR-11 & C & Owner & employee\_services & Efe Karan \\ \hline
+Create employee / FR-15 & C & Owner / POST /businesses/\textless id\textgreater/employees/create & users, employees & Daniel Akosile \\ \hline
+Edit employee / FR-16 & U & Owner / POST /employees/\textless id\textgreater/edit & employees & Daniel Akosile \\ \hline
+Manage schedule / FR-17 & C/U/D & Owner / employee\_schedules routes & employee\_schedules & Daniel Akosile \\ \hline
+Book appointment / FR-22 & C & Customer / POST /appointments/book & appointments & Yunus Kaan \\ \hline
+Reschedule / FR-23 & U & Customer / POST /appointments/\textless id\textgreater/reschedule & appointments & Yunus Kaan \\ \hline
+Cancel appointment / FR-23 & U & Customer / POST /appointments/\textless id\textgreater/cancel & appointments & Yunus Kaan \\ \hline
+Write review / FR-27 & C & Customer / POST /appointments/\textless id\textgreater/review & reviews & Yunus Kaan \\ \hline
+Create queue / FR-29 & C & Owner / POST /businesses/\textless id\textgreater/queues & queues & Kerem Kavun \\ \hline
+Join queue / FR-30 & C & Customer / POST /queues/\textless id\textgreater/join & queue\_entries & Kerem Kavun \\ \hline
+Call next / FR-33 & U & Employee / POST /queues/\textless id\textgreater/call-next & queue\_entries & Kerem Kavun \\ \hline
+\end{longtable}
+
+\needspace{4\baselineskip}\subsection*{4.2 CRUD Implementation and Evidence}
+
+\textit{\color{guidegray}For each documented operation, provide the actual raw SQL, relevant Flask code or source references, input and expected result, and labeled screenshots.}
+
+\textbf{[Insert CRUD operation blocks: SQL / Flask code / screenshots]}
+
+\needspace{4\baselineskip}\subsection*{4.3 Complex SQL Queries}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.14\linewidth}|>{\raggedright\arraybackslash}p{0.32\linewidth}|>{\raggedright\arraybackslash}p{0.14\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.10\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Query ID} & \textbf{Purpose} & \textbf{FR ID} & \textbf{Techniques} & \textbf{Member} \\ \hline
+\endhead
+Q-01 & Top-rated businesses & FR-06 & JOIN, GROUP BY, AVG, ORDER BY & Hüseyin \\ \hline
+Q-02 & Platform statistics & FR-07 & Scalar subqueries, GROUP BY & Hüseyin \\ \hline
+Q-03 & Bookings \& revenue per service & FR-14 & JOIN, GROUP BY, SUM & Efe \\ \hline
+Q-04 & Unbooked active services (30 days) & FR-14 & LEFT JOIN, NOT IN, DATE\_SUB & Efe \\ \hline
+Q-05 & Employee performance summary & FR-21 & JOIN, GROUP BY, AVG, CASE & Daniel \\ \hline
+Q-06 & Employees above business avg rating & FR-21 & CTE, AVG, HAVING & Daniel \\ \hline
+Q-07 & Available time slots & FR-22 & LEFT JOIN, time arithmetic & Yunus \\ \hline
+Q-08 & Frequent cancellations & FR-26 & GROUP BY, HAVING, COUNT & Yunus \\ \hline
+Q-09 & Queue position \& wait time & FR-31 & Subquery, AVG, position calc & Kerem \\ \hline
+Q-10 & Queue statistics & FR-35 & GROUP BY, AVG, HOUR() & Kerem \\ \hline
+Q-11 & Owner reply rate per service & FR-28 & JOIN, SUM/CASE, TIMESTAMPDIFF & Hüseyin \\ \hline
+\end{longtable}
+
+\needspace{4\baselineskip}\subsection*{4.4 Complex Query Implementation and Evidence}
+
+\textit{\color{guidegray}For each query, provide actual SQL, explain its logic, and include actual results and application screenshots. Reference: \texttt{sql/queries/q0*.sql}.}
+
+\textbf{[Insert query blocks: SQL / explanation / output screenshots]}
+
+% ─────────────────────────────────────────────────────────────
+\section*{5. Flask Architecture and Application Documentation [3 Points]}
+
+\needspace{4\baselineskip}\subsection*{5.1 Technology Stack and Project Structure}
+
+\textbf{Technology stack:}
+\begin{itemize}[noitemsep]
+  \item Python 3.12, Flask 3.x (application framework)
+  \item MySQL 8.0.46 / InnoDB — raw SQL via \texttt{mysql-connector-python}
+  \item Jinja2 (templating), Bootstrap 5 (UI)
+  \item Werkzeug (password hashing), python-dotenv (config)
+  \item Faker (seed data generation in \texttt{Dataset\_insert/faker\_worker.py})
+\end{itemize}
+
+\textbf{Repository structure (key paths):}
+\begin{lstlisting}
+SmartQueueApointmentPlatform/
+  app/
+    __init__.py          # create_app(), blueprint registration
+    db.py                # MySQL connection pool, query/execute helpers
+    auth.py              # login, register, session, decorators
+    businesses.py        # FR-04 to FR-06
+    services.py          # FR-08 to FR-14
+    employees.py         # FR-15 to FR-20
+    employee_reports.py  # FR-21: Q-05, Q-06
+    appointments.py      # FR-22 to FR-28
+    queues.py            # FR-29 to FR-35
+    admin.py             # FR-07: Q-02, Q-11
+    users.py             # FR-03: profile CRUD
+    templates/           # Jinja2 HTML templates per blueprint
+    static/              # CSS, JS, images
+  sql/
+    schema.sql           # DDL for all 14 tables
+    crud/                # Per-table CRUD SQL scripts
+    queries/             # q01...q11 complex queries
+  Dataset_insert/
+    faker_worker.py      # Seed data generator
+  config.py              # Flask config from .env
+  run.py                 # Entry point
+\end{lstlisting}
+
+\needspace{4\baselineskip}\subsection*{5.2 Database Connectivity and Raw SQL Integration}
+
+All database interaction goes through \texttt{app/db.py}. Connections use \texttt{mysql.connector} with a simple per-request connection (no ORM, no SQLite). Parameterized queries use \texttt{\%s} placeholders throughout — no string interpolation of user input.
+
+\begin{lstlisting}[language=Python]
+# app/db.py (secrets removed)
+import mysql.connector
+from flask import current_app, g
+
+def get_db():
+    if 'db' not in g:
+        g.db = mysql.connector.connect(
+            host=current_app.config['DB_HOST'],
+            user=current_app.config['DB_USER'],
+            password=current_app.config['DB_PASSWORD'],
+            database=current_app.config['DB_NAME'],
+        )
+    return g.db
+
+def query(sql, params=None, one=False):
+    cur = get_db().cursor(dictionary=True)
+    cur.execute(sql, params or ())
+    return cur.fetchone() if one else cur.fetchall()
+
+def execute(sql, params=None):
+    db = get_db()
+    cur = db.cursor()
+    cur.execute(sql, params or ())
+    db.commit()
+    return cur.lastrowid
+\end{lstlisting}
+
+\textit{\color{guidegray}[Insert actual connection code and explain transaction handling (appointments use FOR UPDATE locks).]}
+
+\needspace{4\baselineskip}\subsection*{5.3 Routes, Pages and Database Operations}
+
+\textit{\color{guidegray}Selected key routes — full list in source files.}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.30\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.18\linewidth}|>{\raggedright\arraybackslash}p{0.20\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Route / method} & \textbf{View / page} & \textbf{FR ID / role} & \textbf{DB op / query} \\ \hline
+\endhead
+GET /businesses/ & list / businesses/index.html & FR-06 / Public & SELECT / Q-01 \\ \hline
+GET /businesses/top-rated & top\_rated / top\_rated.html & FR-06 / Public & Q-01 \\ \hline
+POST /businesses/create & create\_business & FR-04 / Owner & INSERT \\ \hline
+GET /services/ & list\_services & FR-12 / Public & SELECT+filter \\ \hline
+GET /services/\textless id\textgreater/report & service\_report & FR-14 / Owner & Q-03, Q-04 \\ \hline
+GET /businesses/\textless id\textgreater/employees & manage & FR-16 / Owner & SELECT \\ \hline
+GET /employees/\textless id\textgreater/report & performance\_report & FR-21 / Owner & Q-05, Q-06 \\ \hline
+GET /appointments/ & index & FR-25,26 / Owner,Customer & SELECT \\ \hline
+POST /appointments/book & book & FR-22 / Customer & INSERT (FOR UPDATE) \\ \hline
+POST /appointments/\textless id\textgreater/cancel & cancel & FR-23 / Customer & UPDATE \\ \hline
+POST /appointments/\textless id\textgreater/review & create\_review & FR-27 / Customer & INSERT \\ \hline
+POST /reviews/\textless id\textgreater/reply & reply\_review & FR-28 / Owner & UPDATE \\ \hline
+GET /queues/ & index / queues/index.html & FR-29 / Public & SELECT \\ \hline
+POST /queues/\textless id\textgreater/join & join\_queue & FR-30 / Customer & INSERT (FOR UPDATE) \\ \hline
+GET /queues/\textless id\textgreater/desk & desk & FR-33 / Employee & SELECT \\ \hline
+GET /admin/ & stats & FR-07 / Admin & Q-02 \\ \hline
+GET /admin/reply-rates & reply\_rates & FR-28 / Admin & Q-11 \\ \hline
+\end{longtable}
+
+\needspace{4\baselineskip}\subsection*{5.4 Web Interface and Integrated Application Flow}
+
+\textit{\color{guidegray}Explain how Jinja templates, HTML forms, routes, view functions and raw SQL work together. Include labeled screenshots of the final interface and main workflows.}
+
+\textbf{[Insert UI screenshots and workflow explanations here]}
+
+\needspace{4\baselineskip}\subsection*{5.5 Authentication and Authorization}
+
+Authentication is implemented in \texttt{app/auth.py} using Flask sessions. Passwords are hashed with Werkzeug's \texttt{pbkdf2:sha256} scheme. The session stores \texttt{user\_id} and \texttt{role} after successful login.
+
+Role enforcement uses two decorators defined in \texttt{app/auth.py}:
+\begin{itemize}[noitemsep]
+  \item \texttt{@login\_required} — redirects to login if no session
+  \item \texttt{@roles\_required(*roles)} — returns HTTP 403 if the user's role is not in the allowed set
+\end{itemize}
+
+Business ownership is additionally enforced per-route: a query verifies the logged-in owner's \texttt{owner\_id} matches the target business before any mutation.
+
+\textbf{[Insert screenshots: login page, role-restricted access denial, session handling code]}
+
+% ─────────────────────────────────────────────────────────────
+\section*{6. Setup Instructions, Challenges, and Report Quality [3 Points]}
+
+\needspace{4\baselineskip}\subsection*{6.1 Setup and Run Instructions}
+
+\textbf{Prerequisites:} Python 3.12+, MySQL 8.0+, pip
+
+\begin{lstlisting}[language=bash]
+# 1. Clone the repository
+git clone https://github.com/huseyinteeke/SmartQueueApointmentPlatform.git
+cd SmartQueueApointmentPlatform
+
+# 2. Install Python dependencies
+pip install -r requirements.txt
+
+# 3. Configure environment (copy and edit)
+cp .env.example .env
+# Edit .env: set DB_HOST, DB_USER, DB_PASSWORD, DB_NAME, SECRET_KEY
+
+# 4. Create the database schema
+mysql -u <user> -p <database> < sql/schema.sql
+
+# 5. Populate with realistic seed data
+python -m Dataset_insert.faker_worker
+
+# 6. (Optional) Promote a user to admin
+# UPDATE users SET role='admin' WHERE email='admin@beebooking.dev';
+
+# 7. Start the Flask development server
+python run.py
+# App available at http://127.0.0.1:5000
+\end{lstlisting}
+
+\textbf{Test accounts:} All seed accounts share the password \texttt{Test1234!}. See \texttt{TEST\_CREDENTIALS.md} for role-specific login examples.
+
+\needspace{4\baselineskip}\subsection*{6.2 Final Data Population}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.26\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.14\linewidth}|>{\raggedright\arraybackslash}p{0.28\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Table} & \textbf{Source / method} & \textbf{Actual rows} & \textbf{Script / notes} \\ \hline
+\endhead
+\texttt{users} & Faker (names, emails) & \textasciitilde500 & \texttt{faker\_worker.py:seed\_users} \\ \hline
+\texttt{business\_owners} & Subset of users & \textasciitilde30 & \texttt{seed\_business\_owners} \\ \hline
+\texttt{businesses} & Faker + fixed categories & \textasciitilde30 & \texttt{seed\_businesses} \\ \hline
+\texttt{services} & Per business, 2--5 each & \textasciitilde100 & \texttt{seed\_services} \\ \hline
+\texttt{employees} & Per business & \textasciitilde90 & \texttt{seed\_employees} \\ \hline
+\texttt{employee\_schedules} & Per employee & \textasciitilde300 & \texttt{seed\_schedules} \\ \hline
+\texttt{appointments} & 180 days history + 14 future & \textasciitilde\textit{[fill]} & \texttt{seed\_appointments} \\ \hline
+\texttt{reviews} & \textasciitilde1500 from completed appts & \textasciitilde1500 & \texttt{seed\_reviews} \\ \hline
+\texttt{queues} & Per business & \textasciitilde60 & \texttt{seed\_queues} \\ \hline
+\texttt{queue\_entries} & Per queue & \textasciitilde\textit{[fill]} & \texttt{seed\_queues} \\ \hline
+\end{longtable}
+
+\needspace{4\baselineskip}\subsection*{6.3 Challenges and Solutions}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.30\linewidth}|>{\raggedright\arraybackslash}p{0.33\linewidth}|>{\raggedright\arraybackslash}p{0.27\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Challenge} & \textbf{Solution / design decision} & \textbf{Result / remaining limitation} \\ \hline
+\endhead
+Appointment double-booking under concurrent requests & \texttt{SELECT ... FOR UPDATE} lock inside a transaction in \texttt{appointments.py} and \texttt{sql/crud/appointments.sql} & Prevents race conditions; tested with two simultaneous requests \\ \hline
+Queue ticket uniqueness & \texttt{FOR UPDATE} on the max position row ensures atomic ticket number assignment & Ticket numbers are unique per queue \\ \hline
+Employee schedule overlap & Server-side overlap check in \texttt{employees.py} before INSERT & Overlapping shifts are rejected with a user-visible error \\ \hline
+pdfLaTeX / XeLaTeX font compatibility & \texttt{iftex} package with PDFLaTeX-safe fallback fonts (\texttt{lmodern}) & Report compiles on both Overleaf and local \texttt{pdflatex} \\ \hline
+\textit{\color{guidegray}[Additional challenge]} & \textit{\color{guidegray}[Solution]} & \textit{\color{guidegray}[Outcome]} \\ \hline
+\end{longtable}
+
+\needspace{4\baselineskip}\subsection*{6.4 Report Quality}
+
+This criterion is assessed across the entire report based on completeness, clarity, professional organization, readability and adequacy of supporting evidence. No additional content is required here. Please retain this explanatory text without modification.
+
+% ─────────────────────────────────────────────────────────────
+\section*{7. Individual Contributions}
+
+\textit{All group members are required to attend, actively participate, and demonstrate their individual contributions during the live demo (December 23 \& 30, 2026).}
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.26\linewidth}|>{\raggedright\arraybackslash}p{0.14\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.28\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{Member / student ID} & \textbf{GitHub username} & \textbf{Tables / FR IDs} & \textbf{Implemented work / query IDs} \\ \hline
+\endhead
+Hüseyin Teke, 150230089 & huseyinteeke & users, businesses, business\_hours, business\_owners / FR-01--07 & Auth, business CRUD, admin panel, Q-01, Q-02, Q-11 \\ \hline
+Efe Karan Hacımustafaoğlu, 150240313 & \textit{\color{guidegray}[GitHub]} & services, service\_categories, employee\_services / FR-08--14 & Service CRUD, categories, service reports, Q-03, Q-04 \\ \hline
+Daniel Ikeoluwa Akosile, 150220936 & \textit{\color{guidegray}[GitHub]} & employees, employee\_schedules, employee\_time\_off / FR-15--21 & Employee CRUD, schedules, time-off, Q-05, Q-06 \\ \hline
+Yunus Kaan Öztürk, 150230107 & \textit{\color{guidegray}[GitHub]} & appointments, reviews / FR-22--28 & Booking, reschedule, cancel, reviews, Q-07, Q-08 \\ \hline
+Kerem Kavun, 150230014 & \textit{\color{guidegray}[GitHub]} & queues, queue\_entries / FR-29--35 & Queue CRUD, join/leave, desk, stats, Q-09, Q-10 \\ \hline
+\end{longtable}
+
+% ─────────────────────────────────────────────────────────────
+\section*{8. Pre-Submission Checklist}
+
+\begin{itemize}[noitemsep]
+  \item[$\square$] The mandatory Conceptual ER Diagram (Chen/EER Notation) is complete and consistent with the final implemented database.
+  \item[$\square$] Normalization is justified for every relation; decomposition is explained where required.
+  \item[$\square$] All main CRUD operations and complex queries are documented with actual SQL and evidence.
+  \item[$\square$] Flask architecture, routes, Jinja interface and database interactions are documented.
+  \item[$\square$] Authentication and authorization are documented where applicable.
+  \item[$\square$] Setup, database creation, data population and run instructions are reproducible.
+  \item[$\square$] Python and Flask are used; no SQLite or ORM is used.
+  \item[$\square$] Significant changes, challenges and solutions are explained.
+  \item[$\square$] Individual contributions and GitHub usernames are documented. Assigned TA has repository access before the deadline.
+  \item[$\square$] Screenshots, SQL outputs and code are readable, labeled and explained.
+  \item[$\square$] Final source code and setup files are complete in GitHub; no changes or commits after the deadline.
+  \item[$\square$] All guidance text and example rows are removed, except Section 6.4.
+\end{itemize}
+
+\end{document}
