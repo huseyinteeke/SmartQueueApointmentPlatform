@@ -30,6 +30,17 @@
 \usepackage{listings}
 \usepackage{graphicx}
 
+% Keep employee-evidence/ beside this file when compiling the report.
+\newcommand{\employeeevidence}[3]{%
+  \IfFileExists{employee-evidence/#1.png}{%
+    \par\noindent\begin{minipage}{\linewidth}\centering
+    \includegraphics[width=.95\linewidth,height=.38\textheight,keepaspectratio]{employee-evidence/#1.png}\par
+    \vspace{3pt}{\small\textbf{Employee evidence #2.} #3}\par
+    \end{minipage}\par\medskip
+  }{}%
+}
+
+
 \definecolor{titleblue}{HTML}{1F3864}
 \definecolor{headblue}{HTML}{2E5597}
 \definecolor{guidegray}{HTML}{808080}
@@ -146,10 +157,10 @@ Business & \texttt{businesses} & \texttt{owner\_id} FK to \texttt{business\_owne
 BusinessHours (multivalued) & \texttt{business\_hours} & One row per weekday per business. \\ \hline
 Service & \texttt{services} & \texttt{business\_id} FK to \texttt{businesses}. \\ \hline
 ServiceCategory & \texttt{service\_categories} & Referenced by \texttt{services.category\_id}. \\ \hline
-Employee & \texttt{employees} & \texttt{user\_id} FK to \texttt{users}; \texttt{business\_id} FK to \texttt{businesses}. \\ \hline
+Employee & \texttt{employees} & An employee belongs to one business and has one user account. The required, unique \texttt{user\_id} limits each account to one employee record. \\ \hline
 Employee--Service (M:N) & \texttt{employee\_services} & Junction table with both FKs as composite PK. \\ \hline
-EmployeeSchedule & \texttt{employee\_schedules} & Weekly recurring shifts per employee. \\ \hline
-EmployeeTimeOff & \texttt{employee\_time\_off} & Date-range time-off records per employee. \\ \hline
+EmployeeSchedule & \texttt{employee\_schedules} & Recurring shifts belong to one employee. Weekdays run from 0 (Monday) to 6 (Sunday). \\ \hline
+EmployeeTimeOff & \texttt{employee\_time\_off} & An employee can have several dated absences. Start and end dates are inclusive. \\ \hline
 Appointment & \texttt{appointments} & Links customer, employee, service; status enum. \\ \hline
 Review & \texttt{reviews} & One per appointment; \texttt{owner\_reply} nullable. \\ \hline
 Queue & \texttt{queues} & Linked to a business; status and capacity fields. \\ \hline
@@ -159,12 +170,69 @@ QueueEntry & \texttt{queue\_entries} & Walk-in tickets; \texttt{position} manage
 \textbf{[Insert final relational schema SQL DDL and database structure evidence here]} \\
 \textit{\color{guidegray}(Reference: \texttt{sql/schema.sql})}
 
+\paragraph{Employee tables.}
+The definitions below are from \path{sql/schema.sql}. Foreign keys link employee
+accounts to users and businesses, and link shifts and time off to employees. Unique
+keys prevent duplicate shift starts for a given employee and weekday and duplicate
+leave starts for an employee. Flask also checks for overlapping intervals.
+
+
+\begin{lstlisting}[language=SQL]
+CREATE TABLE employees (
+    employee_id    INT         NOT NULL AUTO_INCREMENT,
+    user_id        INT         NOT NULL,
+    business_id    INT         NOT NULL,
+    job_title      VARCHAR(60) NOT NULL,
+    hire_date      DATE        NOT NULL,
+    is_active      BOOLEAN     NOT NULL DEFAULT TRUE,
+    PRIMARY KEY (employee_id),
+    UNIQUE KEY uq_employees_user (user_id),
+    CONSTRAINT fk_employees_user FOREIGN KEY (user_id)
+        REFERENCES users (user_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_employees_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+CREATE TABLE employee_schedules (
+    schedule_id    INT     NOT NULL AUTO_INCREMENT,
+    employee_id    INT     NOT NULL,
+    day_of_week    TINYINT NOT NULL,
+    start_time     TIME    NOT NULL,
+    end_time       TIME    NOT NULL,
+    PRIMARY KEY (schedule_id),
+    UNIQUE KEY uq_employee_schedules_shift (employee_id, day_of_week, start_time),
+    CONSTRAINT chk_employee_schedules_day CHECK (day_of_week BETWEEN 0 AND 6),
+    CONSTRAINT chk_employee_schedules_times CHECK (end_time > start_time),
+    CONSTRAINT fk_employee_schedules_employee FOREIGN KEY (employee_id)
+        REFERENCES employees (employee_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+CREATE TABLE employee_time_off (
+    time_off_id    INT          NOT NULL AUTO_INCREMENT,
+    employee_id    INT          NOT NULL,
+    start_date     DATE         NOT NULL,
+    end_date       DATE         NOT NULL,
+    reason         ENUM('vacation', 'sick', 'other') NOT NULL,
+    note           VARCHAR(255) NULL,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (time_off_id),
+    UNIQUE KEY uq_employee_time_off_start (employee_id, start_date),
+    CONSTRAINT chk_employee_time_off_dates CHECK (end_date >= start_date),
+    CONSTRAINT fk_employee_time_off_employee FOREIGN KEY (employee_id)
+        REFERENCES employees (employee_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+\end{lstlisting}
+
+
 \needspace{4\baselineskip}\subsection*{2.5 Changes from Previous Milestones}
 
 \begin{longtable}{|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|}
 \hline
 \rowcolor{headgray}\textbf{Component} & \textbf{Previous version} & \textbf{Final version} & \textbf{Reason} \\ \hline
 \endhead
+Employee administration & CRUD SQL and route handlers & Create, manage, schedule and time-off pages. Existing shifts can be edited. & Run staff operations through Flask. \\ \hline
+Booking and employee schedule & Service-detail ratings and standalone schedule SQL & Booking shows ratings. My Schedule shows weekly shifts and daily appointments. & Display ratings during booking and let staff check their schedules. \\ \hline
+Employee reports & Standalone Q-06. Q-05 and its report page were pending. & One owner-only page runs both queries for the selected business and dates. & Compare appointment outcomes and ratings over the same period. \\ \hline
 \textit{\color{guidegray}[Component]} & \textit{\color{guidegray}[M2/M3 state]} & \textit{\color{guidegray}[M4 final state]} & \textit{\color{guidegray}[Reason]} \\ \hline
 \end{longtable}
 
@@ -182,7 +250,9 @@ QueueEntry & \texttt{queue\_entries} & Walk-in tickets; \texttt{position} manage
 \texttt{users} & \texttt{user\_id}, \texttt{email} & \texttt{user\_id} $\rightarrow$ full\_name, email, role, is\_active \\ \hline
 \texttt{businesses} & \texttt{business\_id} & \texttt{business\_id} $\rightarrow$ owner\_id, name, city, category \\ \hline
 \texttt{services} & \texttt{service\_id} & \texttt{service\_id} $\rightarrow$ business\_id, name, price, duration \\ \hline
-\texttt{employees} & \texttt{employee\_id} & \texttt{employee\_id} $\rightarrow$ user\_id, business\_id, job\_title \\ \hline
+\texttt{employees} & \texttt{employee\_id}, \texttt{user\_id} & Each key determines \texttt{business\_id}, \texttt{job\_title}, \texttt{hire\_date}, \texttt{is\_active}, and the other key. \\ \hline
+\texttt{employee\_schedules} & \texttt{schedule\_id}, (\texttt{employee\_id}, \texttt{day\_of\_week}, \texttt{start\_time}) & Each key determines \texttt{end\_time} and the other key. \\ \hline
+\texttt{employee\_time\_off} & \texttt{time\_off\_id}, (\texttt{employee\_id}, \texttt{start\_date}) & Each key determines \texttt{end\_date}, \texttt{reason}, \texttt{note}, \texttt{created\_at}, and the other key. \\ \hline
 \texttt{employee\_services} & (\texttt{employee\_id}, \texttt{service\_id}) & No non-trivial FDs beyond the composite PK. \\ \hline
 \texttt{appointments} & \texttt{appointment\_id} & \texttt{appointment\_id} $\rightarrow$ customer\_id, employee\_id, service\_id, date, status \\ \hline
 \texttt{reviews} & \texttt{review\_id}, \texttt{appointment\_id} & \texttt{review\_id} $\rightarrow$ appointment\_id, rating, comment, owner\_reply \\ \hline
@@ -199,6 +269,9 @@ QueueEntry & \texttt{queue\_entries} & Walk-in tickets; \texttt{position} manage
 \hline
 \rowcolor{headgray}\textbf{Relation} & \textbf{Normal form} & \textbf{Justification} \\ \hline
 \endhead
+\texttt{employees} & BCNF & Employee details depend on a candidate key. Account and business attributes live in their own tables. \\ \hline
+\texttt{employee\_schedules} & BCNF & Shift end depends on the shift ID or the complete employee, weekday and start-time key. \\ \hline
+\texttt{employee\_time\_off} & BCNF & The leave end, reason, note and creation time depend on the leave ID or the complete employee and start-date key. \\ \hline
 \textit{\color{guidegray}[Relation]} & \textit{\color{guidegray}[3NF/BCNF]} & \textit{\color{guidegray}[Justification]} \\ \hline
 \end{longtable}
 
@@ -207,6 +280,13 @@ QueueEntry & \texttt{queue\_entries} & Walk-in tickets; \texttt{position} manage
 \textit{\color{guidegray}For relations requiring decomposition, show the original schema, problematic dependencies, decomposition steps and final relations. If no decomposition was needed, explain why.}
 
 \textbf{[Insert normalization steps and explanations here]}
+
+\paragraph{Employee data.}
+Weekly shifts and absences are separate child relations. An employee can have
+multiple shifts or leave periods without repeating their job title, user details or
+business information. Under the dependencies in Section 3.1, all determinants are
+candidate keys. The three employee relations require no further decomposition.
+
 
 % ─────────────────────────────────────────────────────────────
 \section*{4. SQL Queries and CRUD Documentation [3 Points]}
@@ -228,9 +308,15 @@ Create service / FR-08 & C & Owner / POST /services/create & services & Efe Kara
 Edit service / FR-08 & U & Owner / POST /services/\textless id\textgreater/edit & services & Efe Karan \\ \hline
 Delete service / FR-10 & D & Owner / POST /services/\textless id\textgreater/delete & services & Efe Karan \\ \hline
 Assign employee to service / FR-11 & C & Owner & employee\_services & Efe Karan \\ \hline
-Create employee / FR-15 & C & Owner / POST /businesses/\textless id\textgreater/employees/create & users, employees & Daniel Akosile \\ \hline
-Edit employee / FR-16 & U & Owner / POST /employees/\textless id\textgreater/edit & employees & Daniel Akosile \\ \hline
-Manage schedule / FR-17 & C/U/D & Owner / employee\_schedules routes & employee\_schedules & Daniel Akosile \\ \hline
+Create employee / FR-15 & C & Owner / POST \path{/businesses/<id>/employees/create} & users, employees & Daniel Akosile \\ \hline
+List employees / FR-15--16 & R & Owner / GET \path{/businesses/<id>/employees} & employees, users & Daniel Akosile \\ \hline
+Edit job title / FR-16 & U & Owner / POST \path{/employees/<id>/edit-title} & employees & Daniel Akosile \\ \hline
+Deactivate employee / FR-16 & U & Owner / POST \path{/employees/<id>/deactivate} & employees & Daniel Akosile \\ \hline
+List or add shifts / FR-17 & R/C & Owner / GET, POST \path{/employees/<id>/schedule} & \texttt{employee\_schedules} & Daniel Akosile \\ \hline
+Edit shift / FR-17 & U & Owner / POST \path{/employees/schedules/<id>/edit} & \texttt{employee\_schedules} & Daniel Akosile \\ \hline
+Remove shift / FR-17 & D & Owner / POST \path{/employees/schedules/<id>/delete} & \texttt{employee\_schedules} & Daniel Akosile \\ \hline
+List or add time off / FR-18 & R/C & Owner / GET, POST \path{/employees/<id>/time-off} & \texttt{employee\_time\_off} & Daniel Akosile \\ \hline
+Remove time off / FR-18 & D & Owner / POST \path{/employees/time-off/<id>/delete} & \texttt{employee\_time\_off} & Daniel Akosile \\ \hline
 Book appointment / FR-22 & C & Customer / POST /appointments/book & appointments & Yunus Kaan \\ \hline
 Reschedule / FR-23 & U & Customer / POST /appointments/\textless id\textgreater/reschedule & appointments & Yunus Kaan \\ \hline
 Cancel appointment / FR-23 & U & Customer / POST /appointments/\textless id\textgreater/cancel & appointments & Yunus Kaan \\ \hline
@@ -246,6 +332,75 @@ Call next / FR-33 & U & Employee / POST /queues/\textless id\textgreater/call-ne
 
 \textbf{[Insert CRUD operation blocks: SQL / Flask code / screenshots]}
 
+Employee evidence was captured from the Flask application using a small, synthetic
+dataset loaded into a separate MySQL schema for repeatable checks.
+
+\paragraph{Employee creation, listing, title update and deactivation (FR-15--16).}
+The owner opens \textbf{Manage Employees} from the business page. In
+\path{app/employees.py}, Flask validates the form, hashes the initial password, inserts
+the user, then uses the generated user ID to insert the employee. The two inserts
+commit or roll back together. The directory joins employee and user details for the
+selected business. The edit form updates the job title. Deactivation clears the
+employee active flag and preserves the employee row and appointment history.
+The owner test created Ece Demir as Assistant, changed the title to Senior Assistant,
+and deactivated the employee. The directory displayed the updated title and status.
+
+\begin{lstlisting}[language=SQL]
+INSERT INTO users (full_name, email, password_hash, phone, role)
+VALUES (%s, %s, %s, %s, 'employee');
+INSERT INTO employees (user_id, business_id, job_title, hire_date)
+VALUES (%s, %s, %s, %s);
+
+SELECT e.employee_id, e.job_title, e.hire_date, e.is_active,
+       u.full_name, u.email, u.phone
+FROM employees e JOIN users u ON u.user_id = e.user_id
+WHERE e.business_id = %s ORDER BY u.full_name;
+
+UPDATE employees SET job_title = %s WHERE employee_id = %s;
+UPDATE employees SET is_active = FALSE WHERE employee_id = %s;
+\end{lstlisting}
+\employeeevidence{employee-management}{1}{The directory shows the edited job title and inactive status after deactivation.}
+
+\paragraph{Weekly shifts (FR-17, NFR-08 and NFR-09).}
+Owners view, add, edit and remove weekly shifts. A transaction locks the employee
+row while Flask checks opening hours and overlapping shifts. During edit, the
+overlap check excludes the current shift. Flask rejects invalid times and blocks
+an edit or deletion that would leave an upcoming confirmed booking outside all
+shifts. The removal form asks for confirmation. The owner test added a 14:00--16:00
+shift, shortened it to 15:30, and removed it. An overlapping shift and an edit that
+would uncover a confirmed booking were rejected.
+
+\begin{lstlisting}[language=SQL]
+INSERT INTO employee_schedules
+    (employee_id, day_of_week, start_time, end_time)
+VALUES (%s, %s, %s, %s);
+UPDATE employee_schedules
+SET day_of_week = %s, start_time = %s, end_time = %s
+WHERE schedule_id = %s AND employee_id = %s;
+DELETE FROM employee_schedules
+WHERE schedule_id = %s AND employee_id = %s;
+\end{lstlisting}
+\employeeevidence{shift-edit}{2}{The saved shift ends at 15:30. The row provides edit and removal actions.}
+
+\paragraph{Time off (FR-18 and NFR-09).}
+Owners record and remove leave on the \textbf{Time Off} page. Flask rejects reversed
+dates, overlapping leave, and periods with confirmed appointments. The removal form
+asks for confirmation. The booking availability query excludes a date covered by a
+stored leave period. The tested date had 15 available slots before leave, zero while
+leave was recorded, and 15 after removal.
+
+\begin{lstlisting}[language=SQL]
+INSERT INTO employee_time_off (employee_id, start_date, end_date, reason)
+VALUES (%s, %s, %s, %s);
+DELETE FROM employee_time_off WHERE time_off_id = %s;
+\end{lstlisting}
+\employeeevidence{time-off}{3}{The new vacation appears in the time-off list with a removal action.}
+
+Employee routes and templates are in \path{app/employees.py} and \path{app/templates/employees/}.
+Standalone demos are \path{sql/crud/employees.sql}, \path{sql/crud/employee_schedules.sql},
+and \path{sql/crud/employee_time_off.sql}.
+
+
 \needspace{4\baselineskip}\subsection*{4.3 Complex SQL Queries}
 
 \begin{longtable}{|>{\raggedright\arraybackslash}p{0.14\linewidth}|>{\raggedright\arraybackslash}p{0.32\linewidth}|>{\raggedright\arraybackslash}p{0.14\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.10\linewidth}|}
@@ -256,8 +411,8 @@ Q-01 & Top-rated businesses & FR-06 & JOIN, GROUP BY, AVG, ORDER BY & Hüseyin \
 Q-02 & Platform statistics & FR-07 & Scalar subqueries, GROUP BY & Hüseyin \\ \hline
 Q-03 & Bookings \& revenue per service & FR-14 & JOIN, GROUP BY, SUM & Efe \\ \hline
 Q-04 & Unbooked active services (30 days) & FR-14 & LEFT JOIN, NOT IN, DATE\_SUB & Efe \\ \hline
-Q-05 & Employee performance summary & FR-21 & JOIN, GROUP BY, AVG, CASE & Daniel \\ \hline
-Q-06 & Employees above business avg rating & FR-21 & CTE, AVG, HAVING & Daniel \\ \hline
+Q-05 & Employee performance by date range & FR-21 & LEFT JOIN, GROUP BY, COUNT/CASE, AVG & Daniel \\ \hline
+Q-06 & Employees rated above the business average & FR-21 & CTE, GROUP BY, scalar subquery, HAVING & Daniel \\ \hline
 Q-07 & Available time slots & FR-22 & LEFT JOIN, time arithmetic & Yunus \\ \hline
 Q-08 & Frequent cancellations & FR-26 & GROUP BY, HAVING, COUNT & Yunus \\ \hline
 Q-09 & Queue position \& wait time & FR-31 & Subquery, AVG, position calc & Kerem \\ \hline
@@ -270,6 +425,106 @@ Q-11 & Owner reply rate per service & FR-28 & JOIN, SUM/CASE, TIMESTAMPDIFF & H�
 \textit{\color{guidegray}For each query, provide actual SQL, explain its logic, and include actual results and application screenshots. Reference: \texttt{sql/queries/q0*.sql}.}
 
 \textbf{[Insert query blocks: SQL / explanation / output screenshots]}
+
+\paragraph{Q-05. Employee performance by date range (FR-21).}
+Flask binds the owner, business and inclusive appointment-date range. A
+\texttt{LEFT JOIN} retains employees with zero qualifying appointments.
+Conditional counts separate completed appointments and no-shows. At most one
+review belongs to each appointment, and only reviews of completed appointments
+contribute to the average. A missing average is \texttt{NULL} in SQL and displays
+as \emph{No reviews} in Flask.
+
+\begin{lstlisting}[language=SQL]
+SELECT e.employee_id,
+       u.full_name AS employee_name,
+       e.job_title,
+       e.is_active,
+       COUNT(CASE WHEN a.status = 'completed' THEN 1 END) AS completed_count,
+       COUNT(CASE WHEN a.status = 'no_show' THEN 1 END) AS no_show_count,
+       COUNT(r.review_id) AS review_count,
+       ROUND(AVG(r.rating), 2) AS average_rating
+FROM employees AS e
+JOIN users AS u ON u.user_id = e.user_id
+JOIN businesses AS b ON b.business_id = e.business_id
+JOIN business_owners AS o ON o.owner_id = b.owner_id
+LEFT JOIN appointments AS a ON a.employee_id = e.employee_id
+    AND a.status IN ('completed', 'no_show')
+    AND a.appointment_date BETWEEN %(start_date)s AND %(end_date)s
+LEFT JOIN reviews AS r ON r.appointment_id = a.appointment_id AND a.status = 'completed'
+WHERE o.user_id = %(owner_user_id)s AND b.business_id = %(business_id)s
+GROUP BY e.employee_id, u.full_name, e.job_title, e.is_active
+ORDER BY u.full_name, e.employee_id;
+\end{lstlisting}
+
+\paragraph{Q-06. Employees rated above the business average (FR-21).}
+The CTE selects rated, completed appointments for the same owner, business and dates.
+The business average gives equal weight to each qualifying review. Employees with
+more reviews therefore have more influence on the business average. \texttt{HAVING}
+uses a strict comparison of the unrounded averages, so ties are excluded. The
+displayed ratings are rounded to two decimals.
+
+\begin{lstlisting}[language=SQL]
+WITH rated_appointments AS (
+    SELECT b.business_id,
+           b.name AS business_name,
+           e.employee_id,
+           u.full_name AS employee_name,
+           r.rating
+    FROM reviews AS r
+    JOIN appointments AS a ON a.appointment_id = r.appointment_id
+    JOIN employees AS e ON e.employee_id = a.employee_id
+    JOIN users AS u ON u.user_id = e.user_id
+    JOIN businesses AS b ON b.business_id = e.business_id
+    JOIN business_owners AS o ON o.owner_id = b.owner_id
+    WHERE o.user_id = %(owner_user_id)s AND b.business_id = %(business_id)s
+      AND a.status = 'completed'
+      AND a.appointment_date BETWEEN %(start_date)s AND %(end_date)s
+)
+SELECT ra.business_id,
+       ra.business_name,
+       ra.employee_id,
+       ra.employee_name,
+       COUNT(*) AS review_count,
+       ROUND(AVG(ra.rating), 2) AS employee_average_rating,
+       ROUND((
+           SELECT AVG(br.rating)
+           FROM rated_appointments AS br
+           WHERE br.business_id = ra.business_id
+       ), 2) AS business_average_rating
+FROM rated_appointments AS ra
+GROUP BY ra.business_id, ra.business_name, ra.employee_id, ra.employee_name
+HAVING AVG(ra.rating) > (
+    SELECT AVG(br.rating)
+    FROM rated_appointments AS br
+    WHERE br.business_id = ra.business_id
+)
+ORDER BY employee_average_rating DESC, ra.employee_name, ra.employee_id;
+\end{lstlisting}
+
+\textbf{MySQL 8.4 results.} The test used BeeBooking Demo Salon and the inclusive
+21 November--20 December 2026 range. Q-05 returned the following rows.
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+Employee & Completed & No-shows & Reviews & Average \\
+\midrule
+Aylin Kaya & 2 & 1 & 2 & 4.50 \\
+Deniz Arslan & 1 & 0 & 1 & 3.00 \\
+Ece Demir (inactive) & 0 & 0 & 0 & \texttt{NULL} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Q-06 returned Aylin Kaya only, with an average of 4.50 from two reviews against
+a business average of 4.00 from three reviews. The route rejected a reversed
+date range and a request by another owner.
+
+The listings above are the parameterized SQL used by \path{app/employee_reports.py}.
+Workbench examples are in \path{sql/queries/q05_employee_performance.sql} and
+\path{sql/queries/q06_employees_above_business_average.sql}. The standalone Q-06
+example covers an owner's businesses. The Flask query filters to the selected
+business and completed appointments.
+\employeeevidence{employee-report}{4}{The owner report displays both query results for the same selected date range.}
+
 
 % ─────────────────────────────────────────────────────────────
 \section*{5. Flask Architecture and Application Documentation [3 Points]}
@@ -294,7 +549,7 @@ SmartQueueApointmentPlatform/
     auth.py              # login, register, session, decorators
     businesses.py        # FR-04 to FR-06
     services.py          # FR-08 to FR-14
-    employees.py         # FR-15 to FR-20
+    employees.py         # FR-15 to FR-19
     employee_reports.py  # FR-21: Q-05, Q-06
     appointments.py      # FR-22 to FR-28
     queues.py            # FR-29 to FR-35
@@ -359,8 +614,18 @@ GET /businesses/top-rated & top\_rated / top\_rated.html & FR-06 / Public & Q-01
 POST /businesses/create & create\_business & FR-04 / Owner & INSERT \\ \hline
 GET /services/ & list\_services & FR-12 / Public & SELECT+filter \\ \hline
 GET /services/\textless id\textgreater/report & service\_report & FR-14 / Owner & Q-03, Q-04 \\ \hline
-GET /businesses/\textless id\textgreater/employees & manage & FR-16 / Owner & SELECT \\ \hline
-GET /employees/\textless id\textgreater/report & performance\_report & FR-21 / Owner & Q-05, Q-06 \\ \hline
+POST \path{/businesses/<id>/employees/create} & \texttt{employees.create} & FR-15 / Owner, Admin & Two INSERTs in one transaction \\ \hline
+GET \path{/businesses/<id>/employees} & \texttt{employees.manage} & FR-15--16 / Owner, Admin & SELECT \\ \hline
+POST \path{/employees/<id>/edit-title} & \texttt{employees.edit\_title} & FR-16 / Owner, Admin & UPDATE \\ \hline
+POST \path{/employees/<id>/deactivate} & \texttt{employees.deactivate} & FR-16 / Owner, Admin & UPDATE \\ \hline
+GET, POST \path{/employees/<id>/schedule} & \texttt{employees.schedule} & FR-17 / Owner, Admin & SELECT, INSERT \\ \hline
+POST \path{/employees/schedules/<id>/edit} & \texttt{employees.edit\_schedule} & FR-17 / Owner, Admin & UPDATE \\ \hline
+POST \path{/employees/schedules/<id>/delete} & \texttt{employees.delete\_schedule} & FR-17 / Owner, Admin & DELETE \\ \hline
+GET, POST \path{/employees/<id>/time-off} & \texttt{employees.time\_off} & FR-18 / Owner, Admin & SELECT, INSERT \\ \hline
+POST \path{/employees/time-off/<id>/delete} & \texttt{employees.delete\_time\_off} & FR-18 / Owner, Admin & DELETE \\ \hline
+GET \path{/appointments/book} & Booking form & FR-19 / Customer & SELECT assigned staff and ratings \\ \hline
+GET \path{/appointments/schedule} & My Schedule & FR-20 / Employee view & SELECT shifts and daily appointments \\ \hline
+GET \path{/businesses/<id>/employees/report} & \texttt{employee\_reports.report} & FR-21 / Owner & Q-05 and Q-06 \\ \hline
 GET /appointments/ & index & FR-25,26 / Owner,Customer & SELECT \\ \hline
 POST /appointments/book & book & FR-22 / Customer & INSERT (FOR UPDATE) \\ \hline
 POST /appointments/\textless id\textgreater/cancel & cancel & FR-23 / Customer & UPDATE \\ \hline
@@ -379,6 +644,24 @@ GET /admin/reply-rates & reply\_rates & FR-28 / Admin & Q-11 \\ \hline
 
 \textbf{[Insert UI screenshots and workflow explanations here]}
 
+\paragraph{Employee workflows.}
+The owner directory links to the employee forms, schedules, time off and performance
+report. Jinja renders the returned records. The forms submit changes to Flask routes
+that validate inputs and execute parameterized SQL.
+
+For customers, \textbf{Book an Appointment} calls \texttt{get\_service\_employees}
+to list active staff with active accounts assigned to the selected service.
+The option shows the employee name, job title, and average rating from completed
+appointments or \emph{No reviews yet}. The customer can then choose a date and
+slot and confirm through the shared booking workflow.
+\employeeevidence{booking-rating}{5}{The customer sees the employee name, job title and average rating while booking.}
+
+For employees, \textbf{My Schedule} loads weekly shifts and defaults to today's
+appointments. The route resolves the employee ID from the signed-in account.
+The query orders the day's appointments by start time, then by appointment ID.
+\employeeevidence{my-schedule}{6}{The employee view shows weekly hours and today's appointments at 10:30 and 12:00 in chronological order.}
+
+
 \needspace{4\baselineskip}\subsection*{5.5 Authentication and Authorization}
 
 Authentication is implemented in \texttt{app/auth.py} using Flask sessions. Passwords are hashed with Werkzeug's \texttt{pbkdf2:sha256} scheme. The session stores \texttt{user\_id} and \texttt{role} after successful login.
@@ -390,6 +673,13 @@ Role enforcement uses two decorators defined in \texttt{app/auth.py}:
 \end{itemize}
 
 Business ownership is additionally enforced per-route: a query verifies the logged-in owner's \texttt{owner\_id} matches the target business before any mutation.
+
+Employee management checks that the owner controls the employee's business before
+showing or modifying records. Administrators can use the management routes under
+their role permissions. The report requires ownership of the selected active
+business. My Schedule resolves the employee ID from the signed-in account and
+rejects a request for another employee's schedule.
+
 
 \textbf{[Insert screenshots: login page, role-restricted access denial, session handling code]}
 
@@ -430,6 +720,9 @@ python run.py
 
 \needspace{4\baselineskip}\subsection*{6.2 Final Data Population}
 
+Employee table counts below were measured after one run of the project seed script on an empty MySQL schema.
+
+
 \begin{longtable}{|>{\raggedright\arraybackslash}p{0.26\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.14\linewidth}|>{\raggedright\arraybackslash}p{0.28\linewidth}|}
 \hline
 \rowcolor{headgray}\textbf{Table} & \textbf{Source / method} & \textbf{Actual rows} & \textbf{Script / notes} \\ \hline
@@ -438,8 +731,9 @@ python run.py
 \texttt{business\_owners} & Subset of users & \textasciitilde30 & \texttt{seed\_business\_owners} \\ \hline
 \texttt{businesses} & Faker + fixed categories & \textasciitilde30 & \texttt{seed\_businesses} \\ \hline
 \texttt{services} & Per business, 2--5 each & \textasciitilde100 & \texttt{seed\_services} \\ \hline
-\texttt{employees} & Per business & \textasciitilde90 & \texttt{seed\_employees} \\ \hline
-\texttt{employee\_schedules} & Per employee & \textasciitilde300 & \texttt{seed\_schedules} \\ \hline
+\texttt{employees} & Employee users assigned per business & 360 & \texttt{seed\_employees} \\ \hline
+\texttt{employee\_schedules} & Shifts within business hours & 1,800 & \texttt{seed\_schedules} \\ \hline
+\texttt{employee\_time\_off} & Upcoming vacation periods & 60 & \texttt{seed\_time\_off} \\ \hline
 \texttt{appointments} & 180 days history + 14 future & \textasciitilde\textit{[fill]} & \texttt{seed\_appointments} \\ \hline
 \texttt{reviews} & \textasciitilde1500 from completed appts & \textasciitilde1500 & \texttt{seed\_reviews} \\ \hline
 \texttt{queues} & Per business & \textasciitilde60 & \texttt{seed\_queues} \\ \hline
@@ -454,7 +748,7 @@ python run.py
 \endhead
 Appointment double-booking under concurrent requests & \texttt{SELECT ... FOR UPDATE} lock inside a transaction in \texttt{appointments.py} and \texttt{sql/crud/appointments.sql} & Prevents race conditions; tested with two simultaneous requests \\ \hline
 Queue ticket uniqueness & \texttt{FOR UPDATE} on the max position row ensures atomic ticket number assignment & Ticket numbers are unique per queue \\ \hline
-Employee schedule overlap & Server-side overlap check in \texttt{employees.py} before INSERT & Overlapping shifts are rejected with a user-visible error \\ \hline
+Concurrent employee availability changes & Lock the employee row with \texttt{SELECT ... FOR UPDATE} before checking shift or leave changes. & Overlaps are rejected. Shift changes that would uncover an upcoming confirmed booking are blocked. \\ \hline
 pdfLaTeX / XeLaTeX font compatibility & \texttt{iftex} package with PDFLaTeX-safe fallback fonts (\texttt{lmodern}) & Report compiles on both Overleaf and local \texttt{pdflatex} \\ \hline
 \textit{\color{guidegray}[Additional challenge]} & \textit{\color{guidegray}[Solution]} & \textit{\color{guidegray}[Outcome]} \\ \hline
 \end{longtable}
@@ -474,7 +768,7 @@ This criterion is assessed across the entire report based on completeness, clari
 \endhead
 Hüseyin Teke, 150230089 & huseyinteeke & users, businesses, business\_hours, business\_owners / FR-01--07 & Auth, business CRUD, admin panel, Q-01, Q-02, Q-11 \\ \hline
 Efe Karan Hacımustafaoğlu, 150240313 & \textit{\color{guidegray}[GitHub]} & services, service\_categories, employee\_services / FR-08--14 & Service CRUD, categories, service reports, Q-03, Q-04 \\ \hline
-Daniel Ikeoluwa Akosile, 150220936 & \textit{\color{guidegray}[GitHub]} & employees, employee\_schedules, employee\_time\_off / FR-15--21 & Employee CRUD, schedules, time-off, Q-05, Q-06 \\ \hline
+Daniel Ikeoluwa Akosile, 150220936 & itu-itis23-akosile22 & employees, employee\_schedules, employee\_time\_off / FR-15--21, NFR-07--09 & Employee management, shifts, time off, booking ratings, My Schedule, Q-05, Q-06, and staff seed data. \href{https://github.com/huseyinteeke/SmartQueueApointmentPlatform/pull/12}{PR \#12}. \\ \hline
 Yunus Kaan Öztürk, 150230107 & \textit{\color{guidegray}[GitHub]} & appointments, reviews / FR-22--28 & Booking, reschedule, cancel, reviews, Q-07, Q-08 \\ \hline
 Kerem Kavun, 150230014 & \textit{\color{guidegray}[GitHub]} & queues, queue\_entries / FR-29--35 & Queue CRUD, join/leave, desk, stats, Q-09, Q-10 \\ \hline
 \end{longtable}
