@@ -33,3 +33,28 @@ desktop.ini
 
 # Office temp files
 ~$*
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+*.bbl
+*.blg
+*.idx
+*.ilg
+*.ind
+*.loa
+*.nav
+*.snm
+*.vrb
+*.bcf
+*.run.xml
+# Keep the PDF in git
+!*.pdf

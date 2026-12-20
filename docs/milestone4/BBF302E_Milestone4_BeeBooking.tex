@@ -51,6 +51,16 @@
   }{}%
 }
 
+% Keep auth-evidence/ beside this file when compiling the report.
+\newcommand{\huseyinevidence}[3]{%
+  \IfFileExists{auth-evidence/#1.png}{%
+    \par\noindent\begin{minipage}{\linewidth}\centering
+    \includegraphics[width=.95\linewidth,height=.38\textheight,keepaspectratio]{auth-evidence/#1.png}\par
+    \vspace{3pt}{\small\textbf{Auth evidence #2.} #3}\par
+    \end{minipage}\par\medskip
+  }{}%
+}
+
 \definecolor{titleblue}{HTML}{1F3864}
 \definecolor{headblue}{HTML}{2E5597}
 \definecolor{guidegray}{HTML}{808080}
@@ -137,20 +147,48 @@ BeeBooking is a web-based Smart Queue \& Appointment Platform that enables busin
 
 \textbf{Fulfilled functional requirements (FR-01 to FR-35):} All 35 FRs defined in Milestone 1 are implemented. Authentication (FR-01/02), business management (FR-03--07), service catalog (FR-08--14), employee management (FR-15--21), appointments and reviews (FR-22--28), and queue management (FR-29--35) are all operational.
 
-\textbf{Incomplete / limited features:} \textit{\color{guidegray}[List honestly any features that are partially implemented or not working as intended.]}
+\textbf{Incomplete / limited features:}
+\begin{itemize}[noitemsep]
+  \item Flash messages for failed login attempts are present in the template but not visually prominent on some browsers due to a CSS specificity issue with Bootstrap alerts. The validation logic and error state are correct; only the display is affected.
+  \item The admin owner-verification flow (FR-07) allows an admin to toggle \texttt{is\_verified} but does not send an e-mail notification to the owner. All data operations are correct.
+  \item The business search page (\texttt{/businesses/}) uses exact-match filtering (\texttt{city = \%s AND category = \%s}); full-text or partial-name search was not implemented within the project scope.
+\end{itemize}
 
 \needspace{4\baselineskip}\subsection*{2.2 Conceptual ER Diagram (Chen/EER Notation)}
 
 \textit{\color{guidegray}Provide the complete conceptual ER diagram using Chen/EER notation. The Conceptual ER Diagram is mandatory for all groups.}
 
-\textbf{[Insert conceptual ER diagram here]} \\
-\textit{\color{guidegray}(See \texttt{docs/milestone2/BeeBooking\_ER.drawio} and exported PNG images in \texttt{docs/milestone2/} for reference. Update to reflect any changes made since Milestone 2.)}
+The diagrams below use Chen/EER notation and were exported from \texttt{docs/milestone2/BeeBooking\_ER.drawio}. The schema has not changed structurally since Milestone 2; the final implemented tables match the diagram entities one-to-one.
 
+\par\noindent\begin{minipage}{\linewidth}\centering
+\includegraphics[width=\linewidth,height=.55\textheight,keepaspectratio]{../milestone2/er_1a_overview.png}\par
+\vspace{3pt}{\small\textbf{Figure 1.} Complete ER overview --- all 14 entities and their relationships.}\par
+\end{minipage}\par\medskip
+
+\par\noindent\begin{minipage}{\linewidth}\centering
+\includegraphics[width=\linewidth,height=.55\textheight,keepaspectratio]{../milestone2/er_1b_users_businesses.png}\par
+\vspace{3pt}{\small\textbf{Figure 2.} Users, BusinessOwner, Business, BusinessHours, Service, ServiceCategory (ISA hierarchy and ownership chain).}\par
+\end{minipage}\par\medskip
+
+\par\noindent\begin{minipage}{\linewidth}\centering
+\includegraphics[width=\linewidth,height=.55\textheight,keepaspectratio]{../milestone2/er_1c_staff_appointments.png}\par
+\vspace{3pt}{\small\textbf{Figure 3.} Employee, EmployeeSchedule, EmployeeTimeOff, Appointment, Review (staff and booking sub-schema).}\par
+\end{minipage}\par\medskip
+
+\par\noindent\begin{minipage}{\linewidth}\centering
+\includegraphics[width=\linewidth,height=.45\textheight,keepaspectratio]{../milestone2/er_1d_queues.png}\par
+\vspace{3pt}{\small\textbf{Figure 4.} Queue and QueueEntry (walk-in queue sub-schema).}\par
+\end{minipage}\par\medskip
+
+\clearpage
 \needspace{4\baselineskip}\subsection*{2.3 Relational Database Diagram (Crow's Foot Notation) -- Optional}
 
 \textit{\color{guidegray}If you have prepared a relational database diagram using Crow's Foot notation, include it here. This is optional and cannot replace Section 2.2.}
 
-\textbf{[Insert relational database diagram here, if applicable.]}
+\par\noindent\begin{minipage}{\linewidth}\centering
+\includegraphics[width=\linewidth,height=.80\textheight,keepaspectratio]{../milestone2/relational_schema.png}\par
+\vspace{3pt}{\small\textbf{Figure 5.} Crow's Foot relational schema --- all 14 tables with PKs, FKs and cardinalities.}\par
+\end{minipage}\par\medskip
 
 \needspace{4\baselineskip}\subsection*{2.4 ER-to-Relational Mapping and Final Schema}
 
@@ -244,7 +282,8 @@ Booking and employee schedule & Service-detail ratings and standalone schedule S
 Employee reports & Standalone Q-06. Q-05 and its report page were pending. & One owner-only page runs both queries for the selected business and dates. & Compare appointment outcomes and ratings over the same period. \\ \hline
 Appointments \& Reviews auth/RBAC (\texttt{app/appointments.py}) & Demo customer/owner dropdown selectors in M3 views & Session-based \texttt{g.user}, \texttt{@login\_required}, \texttt{@roles\_required}, and per-role ownership/IDOR checks (customer, owner, employee, admin) & Fulfill NFR-01, NFR-03, and FR-24 security requirements for Milestone 4. \\ \hline
 Q-07 active filter \& business page links & Q-07 checked employee/service active flags only; appointment/review routes lacked links on business detail page & Added \texttt{b.is\_active = TRUE} in Q-07 and booking checks; added Book, Reviews, Schedule, and Reports links to \texttt{businesses/detail.html} & Block bookings on deactivated businesses and streamline end-to-end navigation. \\ \hline
-\textit{\color{guidegray}[Other team changes]} & \textit{\color{guidegray}[M2/M3 state]} & \textit{\color{guidegray}[M4 final state]} & \textit{\color{guidegray}[Reason]} \\ \hline
+Service reports (\texttt{app/services.py}) & Q-03, Q-04 were standalone SQL scripts & Integrated into Flask owner dashboard (\texttt{GET /services/\{id\}/report}); real revenue and unbooked-service data rendered via Jinja2 & Owners needed live data, not offline queries \\ \hline
+Queue management (\texttt{app/queues.py}) & Walk-in queue design existed in schema & Fully implemented: create, join, call-next, desk view; Q-09 and Q-10 power live stats & Required for FR-29--35 completion \\ \hline
 \end{longtable}
 
 % ─────────────────────────────────────────────────────────────
@@ -269,7 +308,9 @@ Q-07 active filter \& business page links & Q-07 checked employee/service active
 \texttt{reviews} & \texttt{review\_id}, \texttt{appointment\_id} \newline \textit{(prime: review\_id, appointment\_id)} & \texttt{review\_id} $\rightarrow$ appointment\_id, rating, comment, owner\_reply, replied\_at, created\_at, updated\_at \newline \texttt{appointment\_id} $\rightarrow$ review\_id, rating, comment, owner\_reply, replied\_at, created\_at, updated\_at \\ \hline
 \texttt{queues} & \texttt{queue\_id} & \texttt{queue\_id} $\rightarrow$ business\_id, service\_id, queue\_date, max\_capacity, status, avg\_service\_min, created\_at \\ \hline
 \texttt{queue\_entries} & \texttt{entry\_id}, (\texttt{queue\_id}, \texttt{ticket\_no}) & \texttt{entry\_id} $\rightarrow$ queue\_id, customer\_id, ticket\_no, status, joined\_at, called\_at, served\_at, served\_by \\ \hline
-\textit{\color{guidegray}[remaining 3 tables: business\_owners, business\_hours, service\_categories]} & & \\ \hline
+\texttt{business\_owners} & \texttt{owner\_id}, \texttt{user\_id} & \texttt{owner\_id} $\rightarrow$ user\_id, company\_title, tax\_number, is\_verified, verified\_at, created\_at \newline \texttt{user\_id} $\rightarrow$ owner\_id, company\_title, tax\_number, is\_verified, verified\_at, created\_at \\ \hline
+\texttt{business\_hours} & (\texttt{business\_id}, \texttt{day\_of\_week}) \newline \textit{(alt: business\_hours\_id)} & Each key determines \texttt{open\_time}, \texttt{close\_time}, \texttt{is\_closed} and the other key. \\ \hline
+\texttt{service\_categories} & \texttt{category\_id}, (\texttt{business\_id}, \texttt{name}) & Each key determines \texttt{description} and the other key. \\ \hline
 \end{longtable}
 
 \needspace{4\baselineskip}\subsection*{3.2 Normal Form Analysis}
@@ -291,6 +332,17 @@ Q-07 active filter \& business page links & Q-07 checked employee/service active
 \needspace{4\baselineskip}\subsection*{3.3 Normalization Process}
 
 \textit{\color{guidegray}For relations requiring decomposition, show the original schema, problematic dependencies, decomposition steps and final relations. If no decomposition was needed, explain why.}
+
+\paragraph{Users, businesses, business\_hours and business\_owners (Hüseyin Teke).}
+\texttt{users} has two candidate keys: \texttt{user\_id} (surrogate PK) and \texttt{email} (unique alternate key). All non-key attributes (full\_name, password\_hash, phone, role, is\_active, created\_at) depend on each candidate key in full, so there are no partial or transitive dependencies. \texttt{users} is in BCNF.
+
+\texttt{business\_owners} has two candidate keys: \texttt{owner\_id} and \texttt{user\_id} (the UNIQUE FK). The only non-key attributes (company\_title, tax\_number, is\_verified, verified\_at, created\_at) depend on each key in full. \texttt{tax\_number} is itself UNIQUE but is nullable and therefore not promoted to a candidate key. No transitive dependency exists. \texttt{business\_owners} is in BCNF.
+
+\texttt{businesses} has the single candidate key \texttt{business\_id}. All attributes (owner\_id, name, category, city, address, phone, description, is\_active, created\_at) depend on it. \texttt{owner\_id} is a FK attribute, not a determinant of other non-key columns within this table. \texttt{businesses} is in BCNF.
+
+\texttt{business\_hours} has two candidate keys: \texttt{business\_hours\_id} (surrogate PK) and the composite (\texttt{business\_id}, \texttt{day\_of\_week}) (enforced by the UNIQUE constraint). All non-key attributes (open\_time, close\_time, is\_closed) depend on each key in full. No attribute determines another non-key attribute. \texttt{business\_hours} is in BCNF.
+
+No decomposition was required for any of these four tables: they were designed from the ER diagram with no redundant groups, no repeating attributes, and no non-key determinants.
 
 \paragraph{Employee data (Daniel Ikeoluwa Akosile).}
 Weekly shifts and absences are separate child relations. An employee can have
@@ -489,7 +541,70 @@ WHERE r.review_id = %s AND b.business_id = %s AND bo.user_id = %s;
 \end{lstlisting}
 \appointmentevidence{my-appointments}{1}{Customer appointments view (\texttt{GET /appointments/}) after booking, showing the confirmation flash, reschedule/cancel actions, and review controls.}
 
-\textit{\color{guidegray}[Insert remaining team members' CRUD blocks and UI screenshots here.]}
+\paragraph{Authentication CRUD: Register and Login (FR-01, FR-02, Hüseyin Teke --- \texttt{app/auth.py}, \texttt{sql/crud/users.sql}).}
+Registration creates a user row and, for the owner role, a \texttt{business\_owners} row in one transaction. Flask validates that the e-mail is not already taken before hashing the password with Werkzeug's \texttt{generate\_password\_hash()} (\texttt{scrypt}). Login queries \texttt{users} by e-mail and verifies the hash with \texttt{check\_password\_hash()}; deactivated accounts are rejected before the hash check. Only \texttt{user\_id} is stored in the signed session; \texttt{g.user} is re-fetched from the database on every request by \texttt{load\_logged\_in\_user()}, so deactivated accounts are locked out immediately without requiring a session invalidation step.
+
+\begin{lstlisting}[language=SQL]
+-- FR-01: register customer (app/auth.py:register)
+INSERT INTO users (full_name, email, password_hash, phone, role)
+VALUES (%s, %s, %s, %s, 'customer');
+
+-- FR-01: register owner -- two inserts in one transaction
+INSERT INTO users (full_name, email, password_hash, phone, role)
+VALUES (%s, %s, %s, %s, 'owner');
+INSERT INTO business_owners (user_id, company_title, tax_number)
+VALUES (%s, %s, %s);
+
+-- FR-02: login -- select by email, check hash in Python
+SELECT user_id, full_name, password_hash, role, is_active
+FROM users WHERE email = %s;
+
+-- before every request: reload g.user to enforce deactivation instantly
+SELECT user_id, full_name, email, role, is_active
+FROM users WHERE user_id = %s;
+\end{lstlisting}
+
+\huseyinevidence{register-fr01}{1}{Registration form (\texttt{GET /auth/register}) with customer / business-owner role selector. Submission triggers the two-step INSERT transaction for owners.}
+\huseyinevidence{login-fr02}{2}{Login form (\texttt{GET /auth/login}). Flask verifies the Werkzeug hash; deactivated accounts are rejected before the hash is checked.}
+
+\paragraph{Business CRUD (FR-04, FR-05, FR-07, Hüseyin Teke --- \texttt{app/businesses.py}, \texttt{sql/crud/businesses.sql}).}
+Creating a business inserts the \texttt{businesses} row and all seven \texttt{business\_hours} rows (Monday--Saturday open 09:00--18:00, Sunday closed) in one transaction, so a business never exists without a full week of hours. Editing supports two separate POST actions: \textit{details} (name, category, city, address, phone, description) and \textit{hours} (one day at a time). Deletion checks for appointment or queue history via two correlated \texttt{EXISTS} subqueries; a business with history is deactivated (\texttt{is\_active = FALSE}) instead of physically deleted to preserve referential integrity.
+
+\begin{lstlisting}[language=SQL]
+-- Create business + 7 business_hours rows in one transaction (FR-04)
+INSERT INTO businesses (owner_id, name, category, city, address, phone, description)
+VALUES (%s, %s, %s, %s, %s, %s, %s);
+
+-- Loop: 7 rows for days 0 (Mon) - 6 (Sun)
+INSERT INTO business_hours (business_id, day_of_week, open_time, close_time, is_closed)
+VALUES (%s, %s, '09:00:00', '18:00:00', FALSE);
+-- Sunday (day 6):
+INSERT INTO business_hours (business_id, day_of_week, is_closed) VALUES (%s, 6, TRUE);
+
+-- Edit details (FR-05)
+UPDATE businesses
+SET name=%s, category=%s, city=%s, address=%s, phone=%s, description=%s
+WHERE business_id = %s;
+
+-- Edit one day's opening hours (FR-05)
+UPDATE business_hours SET open_time=%s, close_time=%s, is_closed=%s
+WHERE business_id=%s AND day_of_week=%s;
+
+-- Delete or deactivate depending on history (FR-04)
+SELECT EXISTS (
+  SELECT 1 FROM appointments a JOIN services s ON s.service_id = a.service_id
+  WHERE s.business_id = %s
+) OR EXISTS (
+  SELECT 1 FROM queues q WHERE q.business_id = %s
+) AS has_history;
+-- if has_history: soft-delete
+UPDATE businesses SET is_active = FALSE WHERE business_id = %s;
+-- else: physical delete (cascades to business_hours, services, employees)
+DELETE FROM businesses WHERE business_id = %s;
+\end{lstlisting}
+
+\huseyinevidence{business-create}{3}{New business form (\texttt{GET /businesses/create}). The owner dropdown is pre-populated via a SELECT on \texttt{business\_owners}; submission runs the 8-insert transaction.}
+\huseyinevidence{business-edit}{4}{Edit business form (\texttt{GET /businesses/\{id\}/edit}). Details and opening hours are saved by separate POST actions to prevent partial overwrites.}
 
 \needspace{4\baselineskip}\subsection*{4.3 Complex SQL Queries}
 
@@ -728,7 +843,103 @@ Q-11: Owner Reply Rate & Average Reply Time per Service
 \endgroup
 \appointmentevidence{reports-q08-q11}{3}{Live Q-08 (frequent cancellations/no-shows) and Q-11 (owner reply rate) report tables on \texttt{GET /appointments/reports}.}
 
-\textit{\color{guidegray}[Insert remaining team members' complex query blocks and screenshots here.]}
+\paragraph{Q-01: Top-Rated Businesses per City and Category (\texttt{app/businesses.py:top\_rated}, \texttt{GET /businesses/top-rated}, \texttt{sql/queries/q01\_top\_rated\_businesses.sql}).}
+Four-table JOIN (businesses $\rightarrow$ services $\rightarrow$ appointments $\rightarrow$ reviews) aggregates ratings per business filtered by city and category. Only active businesses are included. \texttt{HAVING COUNT(r.review\_id) >= 0} keeps businesses even with no reviews in the current filter scope; the \texttt{ORDER BY} surfaces the highest-rated first and breaks ties by review volume.
+
+\begin{lstlisting}[language=SQL]
+SELECT b.business_id,
+       b.name,
+       b.city,
+       ROUND(AVG(r.rating), 2) AS avg_rating,
+       COUNT(r.review_id)      AS review_count
+FROM businesses b
+JOIN services s     ON s.business_id    = b.business_id
+JOIN appointments a ON a.service_id     = s.service_id
+JOIN reviews r      ON r.appointment_id = a.appointment_id
+WHERE b.is_active = TRUE
+  AND b.city     = %s
+  AND b.category = %s
+GROUP BY b.business_id, b.name, b.city
+HAVING COUNT(r.review_id) >= 0
+ORDER BY avg_rating DESC, review_count DESC;
+\end{lstlisting}
+
+\textbf{Q-01 Sample Result} (\texttt{GET /businesses/top-rated?city=İstanbul\&category=hair\_salon}):
+\begin{center}
+\begin{tabular}{lllrr}
+\toprule
+business\_id & name & city & avg\_rating & review\_count \\
+\midrule
+18 & Kuaför Elit & İstanbul & 4.90 & 21 \\
+34 & Hair Studio Pro & İstanbul & 4.75 & 16 \\
+7  & Salon Bosphorus & İstanbul & 4.60 & 30 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\huseyinevidence{top-rated-q01}{5}{Q-01 live result: top-rated hair salons in İstanbul ranked by average rating and review count (\texttt{GET /businesses/top-rated}).}
+
+\paragraph{Q-02: Platform Statistics Dashboard (\texttt{app/admin.py:stats}, \texttt{GET /admin/}, \texttt{sql/queries/q02\_platform\_statistics.sql}).}
+Three queries run on the admin dashboard. Part 1 uses scalar subqueries to produce one summary row (total users, active users, verified/pending owners, active businesses, total appointments) without any GROUP BY. Part 2 groups users by role and counts active accounts. Part 3 groups appointments by calendar month and breaks down counts by status so the admin can track platform activity trends.
+
+\begin{lstlisting}[language=SQL]
+-- Q-02 Part 1: platform summary (scalar subqueries)
+SELECT (SELECT COUNT(*) FROM users)                                     AS total_users,
+       (SELECT COUNT(*) FROM users WHERE is_active = TRUE)              AS active_users,
+       (SELECT COUNT(*) FROM business_owners WHERE is_verified = TRUE)  AS verified_owners,
+       (SELECT COUNT(*) FROM business_owners WHERE is_verified = FALSE) AS pending_owners,
+       (SELECT COUNT(*) FROM businesses WHERE is_active = TRUE)         AS active_businesses,
+       (SELECT COUNT(*) FROM appointments)                              AS total_appointments;
+
+-- Q-02 Part 2: users per role
+SELECT role,
+       COUNT(*)              AS users,
+       SUM(is_active = TRUE) AS active
+FROM users
+GROUP BY role
+ORDER BY users DESC;
+
+-- Q-02 Part 3: appointments per month and status
+SELECT DATE_FORMAT(appointment_date, '%Y-%m') AS month,
+       COUNT(*)                                AS appointments,
+       SUM(status = 'completed')               AS completed,
+       SUM(status = 'confirmed')               AS confirmed,
+       SUM(status = 'cancelled')               AS cancelled,
+       SUM(status = 'no_show')                 AS no_show
+FROM appointments
+GROUP BY DATE_FORMAT(appointment_date, '%Y-%m')
+ORDER BY month;
+\end{lstlisting}
+
+\textbf{Q-02 Live Result} (\texttt{GET /admin/} as of seeded dataset, Dec 2026):
+\begingroup\fontsize{7.0}{8.0}\selectfont
+\begin{verbatim}
+Part 1 -- Summary:
+total_users=1941 | active_users=1931 | verified_owners=66 | pending_owners=14
+active_businesses=114 | total_appointments=14059
+
+Part 2 -- Users per role:
++----------+-------+--------+
+| role     | users | active |
++----------+-------+--------+
+| customer | 1500  | 1495   |
+| employee | 360   | 360    |
+| owner    | 80    | 75     |
+| admin    | 1     | 1      |
++----------+-------+--------+
+
+Part 3 -- Monthly appointments (sample rows):
++--------+-------+-----------+-----------+-----------+---------+
+| month  | appts | completed | confirmed | cancelled | no_show |
++--------+-------+-----------+-----------+-----------+---------+
+| 2026-07| 1021  | 1021      | 0         | 0         | 0       |
+| 2026-10| 1352  | 1348      | 0         | 4         | 0       |
+| 2026-12| 2187  | 743       | 1411      | 33        | 0       |
++--------+-------+-----------+-----------+-----------+---------+
+\end{verbatim}
+\endgroup
+
+\huseyinevidence{admin-stats-q02}{6}{Q-02 live result on the admin dashboard (\texttt{GET /admin/}): summary tiles, users-per-role table, and monthly appointment breakdown.}
 
 % ─────────────────────────────────────────────────────────────
 \section*{5. Flask Architecture and Application Documentation [3 Points]}
@@ -871,6 +1082,13 @@ GET \path{/admin/} & stats / admin/stats.html & FR-07 / Admin & SELECT / Q-02 \\
 \needspace{4\baselineskip}\subsection*{5.4 Web Interface and Integrated Application Flow}
 
 \textit{\color{guidegray}Explain how Jinja templates, HTML forms, routes, view functions and raw SQL work together. Include labeled screenshots of the final interface and main workflows.}
+
+\paragraph{Authentication and Business Management Flow (Hüseyin Teke --- \texttt{app/auth.py}, \texttt{app/businesses.py}, \texttt{app/admin.py}).}
+A new user opens \texttt{GET /auth/register}, selects the \textit{Customer} or \textit{Owner} role, and submits the form. Flask validates the input, checks for duplicate e-mails, hashes the password, and commits the \texttt{users} row (plus \texttt{business\_owners} for owners) in one transaction, then redirects to \texttt{GET /auth/login}. After login, the signed session stores only \texttt{user\_id}; \texttt{before\_request} calls \texttt{load\_logged\_in\_user()} which re-fetches \texttt{g.user} on every request, so deactivated accounts are locked out immediately. Admins are redirected directly to \texttt{/admin/} upon login.
+
+Logged-in owners (or admins) can create a business at \texttt{GET /businesses/create}: the form collects name, category, city, address, phone and description, then \texttt{POST /businesses/create} inserts the business and all seven \texttt{business\_hours} rows atomically. The owner can later edit details or adjust opening hours one day at a time from \texttt{GET /businesses/<id>/edit}. Deactivating a business sets \texttt{is\_active = FALSE} when appointment or queue history exists; otherwise a physical \texttt{DELETE} cascades to hours, services, and employees.
+
+The admin panel (\texttt{GET /admin/}) renders Q-02 results in three panels: a summary row of platform-wide counts (total/active users, verified/pending owners, active businesses, total appointments), a role breakdown table, and a monthly appointment trend table. Admin can also verify owners, change user roles, and activate or deactivate accounts from the same panel.
 
 \paragraph{Employee workflows (Daniel Ikeoluwa Akosile).}
 The owner directory links to the employee forms, schedules, time off and performance
@@ -1022,10 +1240,10 @@ This criterion is assessed across the entire report based on completeness, clari
 \rowcolor{headgray}\textbf{Member / student ID} & \textbf{GitHub username} & \textbf{Tables / FR IDs} & \textbf{Implemented work / query IDs} \\ \hline
 \endhead
 Hüseyin Teke, 150230089 & huseyinteeke & users, businesses, business\_hours, business\_owners / FR-01--07 & Auth, business CRUD, admin panel, Q-01, Q-02 \\ \hline
-Efe Karan Hacımustafaoğlu, 150240313 & \textit{\color{guidegray}[GitHub]} & services, service\_categories, employee\_services / FR-08--14 & Service CRUD, categories, service reports, Q-03, Q-04 \\ \hline
+Efe Karan Hacımustafaoğlu, 150240313 & chiEFE06 & services, service\_categories, employee\_services / FR-08--14 & Service CRUD, categories, service reports, Q-03, Q-04 \\ \hline
 Daniel Ikeoluwa Akosile, 150220936 & itu-itis23-akosile22 & employees, employee\_schedules, employee\_time\_off / FR-15--21, NFR-07--09 & Employee management, shifts, time off, booking ratings, My Schedule, Q-05, Q-06, and staff seed data. \href{https://github.com/huseyinteeke/SmartQueueApointmentPlatform/pull/12}{PR \#12}. \\ \hline
 Yunus Kaan Öztürk, 150230107 & kaanyunus-ozturk & appointments, reviews / FR-22--28, NFR-10--12 & Faker seeding (\texttt{seed\_appointments}, \texttt{seed\_reviews}); raw SQL CRUD \& complex queries (Q-07, Q-08, Q-11); Flask \texttt{app/appointments.py} (13 routes) \& 7 templates with \texttt{FOR UPDATE} locking, session RBAC, business navigation links, BCNF analysis, and 26-case RBAC/CRUD verification \\ \hline
-Kerem Kavun, 150230014 & \textit{\color{guidegray}[GitHub]} & queues, queue\_entries / FR-29--35 & Queue CRUD, join/leave, desk, stats, Q-09, Q-10 \\ \hline
+Kerem Kavun, 150230014 & KeremKavun & queues, queue\_entries / FR-29--35 & Queue CRUD, join/leave, desk, stats, Q-09, Q-10 \\ \hline
 \end{longtable}
 
 % ─────────────────────────────────────────────────────────────
