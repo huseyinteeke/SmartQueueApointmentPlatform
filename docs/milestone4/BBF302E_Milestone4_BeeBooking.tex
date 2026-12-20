@@ -41,6 +41,16 @@
   }{}%
 }
 
+% Keep appointment-evidence/ beside this file when compiling the report.
+\newcommand{\appointmentevidence}[3]{%
+  \IfFileExists{appointment-evidence/#1.png}{%
+    \par\noindent\begin{minipage}{\linewidth}\centering
+    \includegraphics[width=.95\linewidth,height=.38\textheight,keepaspectratio]{appointment-evidence/#1.png}\par
+    \vspace{3pt}{\small\textbf{Appointment evidence #2.} #3}\par
+    \end{minipage}\par\medskip
+  }{}%
+}
+
 \definecolor{titleblue}{HTML}{1F3864}
 \definecolor{headblue}{HTML}{2E5597}
 \definecolor{guidegray}{HTML}{808080}
@@ -477,6 +487,7 @@ JOIN business_owners bo ON bo.owner_id = b.owner_id
 SET r.owner_reply = %s, r.replied_at = NOW()
 WHERE r.review_id = %s AND b.business_id = %s AND bo.user_id = %s;
 \end{lstlisting}
+\appointmentevidence{my-appointments}{1}{Customer appointments view (\texttt{GET /appointments/}) after booking, showing the confirmation flash, reschedule/cancel actions, and review controls.}
 
 \textit{\color{guidegray}[Insert remaining team members' CRUD blocks and UI screenshots here.]}
 
@@ -655,6 +666,7 @@ ORDER BY available_start;
            {"start": "17:30", "end": "18:30"}, {"start": "17:45", "end": "18:45"}, ...]}
 \end{verbatim}
 \endgroup
+\appointmentevidence{book-slots}{2}{Q-07 available 15-minute time slots rendered on \texttt{GET /appointments/book}.}
 
 \paragraph{Q-08 \& Q-11: Frequent Cancellations and Owner Reply Analytics (\texttt{app/appointments.py:reports}, \texttt{GET /appointments/reports}, \texttt{sql/queries/q08\_frequent\_cancellations.sql}, \texttt{sql/queries/q11\_owner\_reply\_rate.sql}).}
 Q-08 flags customers with at least 3 \texttt{cancelled} or \texttt{no\_show} appointments at a business within the last 3 months, broken down by status. Q-11 joins 5 tables to verify business ownership and calculates per-service reply percentage and mean reply latency in hours via \texttt{TIMESTAMPDIFF}.
@@ -714,6 +726,7 @@ Q-11: Owner Reply Rate & Average Reply Time per Service
 +----------------------------+---------+---------+-----------+---------------+
 \end{verbatim}
 \endgroup
+\appointmentevidence{reports-q08-q11}{3}{Live Q-08 (frequent cancellations/no-shows) and Q-11 (owner reply rate) report tables on \texttt{GET /appointments/reports}.}
 
 \textit{\color{guidegray}[Insert remaining team members' complex query blocks and screenshots here.]}
 
@@ -902,22 +915,25 @@ rejects a request for another employee's schedule.
 \textbf{Appointments \& Reviews RBAC Verification (Yunus Kaan Öztürk --- 26/26 Automated Test Checks Passed):}
 \begingroup\fontsize{6.6}{7.6}\selectfont
 \begin{verbatim}
-Guest        GET  /appointments/, /appointments/book           -> 302 Redirect to /auth/login
-Guest        GET  /appointments/reviews?business_id=<id>       -> 200 OK (public read-only, no reply form)
-Customer     GET  /appointments/schedule, /reports             -> 403 Forbidden
-Customer 1   POST /appointments/book (free slot)               -> 302 Created appt #14190 (confirmed)
-Customer 2   POST /appointments/book (same slot, NFR-10)       -> 302 Rejected; row count unchanged (14190)
-Customer 2   GET  /appointments/14190/reschedule, POST /cancel -> 403 Forbidden (IDOR blocked)
-Customer 1   POST /appointments/14190/reschedule               -> 302 Updated start_time=19:00 in DB
-Customer 1   POST /appointments/14191/cancel (NFR-12)          -> 302 Preserved in DB with status='cancelled'
-Other Staff  POST /appointments/14190/status                   -> 403 Forbidden (not assigned employee)
-Other Owner  GET  /schedule, /reports; POST /status, /reply    -> 403 Forbidden (not business owner)
-Assigned Emp GET  /appointments/schedule; POST /status         -> 200 / 302 Updated status='completed' in DB
-Customer 2   POST /appointments/14190/review, /reviews/delete  -> 403 Forbidden
-Customer 1   POST /review -> /edit -> /delete                  -> 302 Verified INSERT (5*), UPDATE (4*), DELETE
-True Owner   POST /appointments/reviews/1501/reply; /reports   -> 302 Saved owner_reply + replied_at; 200 Q-08/Q-11
+Guest        GET  /appointments/, /appointments/book          -> 302 Redirect to /auth/login
+Guest        GET  /appointments/reviews?business_id=<id>      -> 200 OK (public, no reply form)
+Customer     GET  /appointments/schedule, /reports            -> 403 Forbidden
+Customer 1   POST /appointments/book (slot 1)                 -> 302 Created #14190 (confirmed)
+Customer 2   POST /appointments/book (same slot, NFR-10)      -> 302 Rejected; count unchanged
+Customer 2   GET  /14190/reschedule, POST /14190/cancel       -> 403 Forbidden (IDOR blocked)
+Customer 1   POST /appointments/14190/reschedule              -> 302 Updated start_time=19:00
+Customer 1   POST /book (#14191) -> /14191/cancel (NFR-12)    -> 302 Preserved (status='cancelled')
+Other Staff  POST /appointments/14190/status                  -> 403 Forbidden (not assigned staff)
+Other Owner  GET  /schedule, /reports; POST /status, /reply   -> 403 Forbidden (not business owner)
+Assigned Emp GET  /appointments/schedule; POST /status        -> 200 / 302 Updated to 'completed'
+Customer 2   POST /appointments/14190/review                  -> 403 Forbidden (not appt owner)
+Customer 1   POST /14190/review -> /reviews/1501/edit         -> 302 INSERT #1501 (5*), UPDATE (4*)
+True Owner   POST /appointments/reviews/1501/reply; /reports  -> 302 Reply saved; 200 Q-08 & Q-11
+Customer 2   POST /appointments/reviews/1501/delete           -> 403 Forbidden (not review author)
+Customer 1   POST /appointments/reviews/1501/delete           -> 302 Physical DELETE verified in DB
 \end{verbatim}
 \endgroup
+\appointmentevidence{rbac-403}{4}{HTTP 403 Forbidden returned when a logged-in customer requests \texttt{/appointments/schedule}.}
 
 \textit{\color{guidegray}[Insert screenshots: login page, role-restricted access denial (403), and other module RBAC evidence.]}
 
