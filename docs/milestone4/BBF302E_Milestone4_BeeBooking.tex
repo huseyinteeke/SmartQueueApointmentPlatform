@@ -360,7 +360,7 @@ CREATE TABLE employee_services (
 ) ENGINE = InnoDB;
 \end{lstlisting}
 
-\paragraph{Employee tables.}
+\paragraph{Employee tables (Daniel Ikeoluwa Akosile).}
 The definitions below are from \path{sql/schema.sql}. Foreign keys link employee
 accounts to users and businesses, and link shifts and time off to employees. Unique
 keys prevent duplicate shift starts for a given employee and weekday and duplicate
@@ -518,14 +518,16 @@ CREATE TABLE queue_entries (
 Employee administration & CRUD SQL and route handlers & Create, manage, schedule and time-off pages. Existing shifts can be edited. & Run staff operations through Flask. \\ \hline
 Booking and employee schedule & Service-detail ratings and standalone schedule SQL & Booking shows ratings. My Schedule shows weekly shifts and daily appointments. & Display ratings during booking and let staff check their schedules. \\ \hline
 Employee reports & Standalone Q-06. Q-05 and its report page were pending. & One owner-only page runs both queries for the selected business and dates. & Compare appointment outcomes and ratings over the same period. \\ \hline
-Appointments \& Reviews auth/RBAC (\texttt{app/appointments.py}) & Demo customer/owner dropdown selectors in M3 views & Session-based \texttt{g.user}, \texttt{@login\_required}, \texttt{@roles\_required}, and per-role ownership/IDOR checks (customer, owner, employee, admin) & Fulfill NFR-01, NFR-03, and FR-24 security requirements for Milestone 4. \\ \hline
-Q-07 active filter \& business page links & Q-07 checked employee/service active flags only; appointment/review routes lacked links on business detail page & Added \texttt{b.is\_active = TRUE} in Q-07 and booking checks; added Book, Reviews, Schedule, and Reports links to \texttt{businesses/detail.html} & Block bookings on deactivated businesses and streamline end-to-end navigation. \\ \hline
+Appointments \& Reviews auth/RBAC (\path{app/appointments.py}) & Demo customer/owner dropdown selectors in M3 views & Session-based \texttt{g.user}, \texttt{@login\_required}, \texttt{@roles\_required}, and per-role ownership/IDOR checks (customer, owner, employee, admin) & Fulfill NFR-01, NFR-03, and FR-24 security requirements for Milestone 4. \\ \hline
+Q-07 active filter \& business page links & Q-07 checked employee/service active flags only; appointment/review routes lacked links on business detail page & Added \texttt{b.is\_active = TRUE} in Q-07 and booking checks; added Book, Reviews, Schedule, and Reports links to \path{businesses/detail.html} & Block bookings on deactivated businesses and streamline end-to-end navigation. \\ \hline
 Service reports (\texttt{app/services.py}) & Q-03, Q-04 were standalone SQL scripts & Integrated into Flask owner dashboard (GET \path{/businesses/<id>/services/report}); real revenue and unbooked-service data rendered via Jinja2 & Owners needed live data, not offline queries \\ \hline
-Queue management (\texttt{app/queues.py}) & Pre-auth demo selectors in M3 draft & Full session RBAC (\texttt{@login\_required}, \texttt{@roles\_required}), guest privacy (NFR-03), \path{/queues/my-tickets}, active-business join guard, \texttt{buffered=True} cursors, \texttt{db.rollback()} MVCC snapshot fix before \texttt{FOR UPDATE}, owner links on \texttt{businesses/detail.html}, and NFR-13/NFR-15 benchmarks & Complete FR-29--35, NFR-01/03/13--15 security, concurrency, and usability requirements for Milestone 4. \\ \hline
+Queue management (\path{app/queues.py}) & Pre-auth demo selectors in M3 draft & Full session RBAC (\texttt{@login\_required}, \texttt{@roles\_required}), guest privacy (NFR-03), \path{/queues/my-tickets}, active-business join guard, \texttt{buffered=True} cursors, \texttt{db.rollback()} MVCC snapshot fix before \texttt{FOR UPDATE}, owner links on \path{businesses/detail.html}, and NFR-13/NFR-15 benchmarks & Complete FR-29--35, NFR-01/03/13--15 security, concurrency, and usability requirements for Milestone 4. \\ \hline
 Accounts and admin panel (\path{app/auth.py}, \path{app/users.py}, \path{app/admin.py}) & Every role landed on the same page after login; no password change; users filtered by role only & Role-based home pages, password change, owner profile edit, user search, business list with activation, checked role changes & Complete FR-02, FR-03, FR-04 and FR-07. \\ \hline
 Business search and page (\path{app/businesses.py}) & Filters for city and category & Search by name; average rating and service list on the business page; Q-01 requires at least 5 reviews & Complete FR-06 and match the Milestone 2 definition of Q-01. \\ \hline
 Consistency checks & Hours, employees and accounts could change while bookings depended on them & Changes that would leave a confirmed appointment or a shift without support are rejected & Follow the integrity rules of Milestone 2. \\ \hline
 Schedule and history filters (\path{app/appointments.py}) & One date for the schedule; status and business for the history & Daily or weekly schedule; date range for the history & Complete FR-25 and FR-26. \\ \hline
+Sample data (\path{Dataset_insert/}) & M2 planned about 600 users and 30 generated businesses with invented names & 120 real businesses from OpenStreetMap, 1,941 users and 14,059 appointments (Section 6.2) & Search, statistics and the complex queries need enough rows to give meaningful results. \\ \hline
+Account deletion (FR-03) & M1: a user deletes the account & The account is anonymized and deactivated; its row stays & Appointments and queue entries reference users with \texttt{ON DELETE RESTRICT}, so history and reports stay correct (NFR-12). \\ \hline
 \end{longtable}
 
 % ─────────────────────────────────────────────────────────────
@@ -1099,7 +1101,7 @@ WHERE entry_id = %s AND status = 'called';
 
 \needspace{4\baselineskip}\subsection*{4.3 Complex SQL Queries}
 
-\begin{longtable}{|>{\raggedright\arraybackslash}p{0.10\linewidth}|>{\raggedright\arraybackslash}p{0.31\linewidth}|>{\raggedright\arraybackslash}p{0.13\linewidth}|>{\raggedright\arraybackslash}p{0.28\linewidth}|>{\raggedright\arraybackslash}p{0.10\linewidth}|}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.10\linewidth}|>{\raggedright\arraybackslash}p{0.29\linewidth}|>{\raggedright\arraybackslash}p{0.13\linewidth}|>{\raggedright\arraybackslash}p{0.28\linewidth}|>{\raggedright\arraybackslash}p{0.10\linewidth}|}
 \hline
 \rowcolor{headgray}\textbf{Query ID} & \textbf{Purpose} & \textbf{FR ID} & \textbf{Techniques} & \textbf{Member} \\ \hline
 \endhead
@@ -1263,7 +1265,7 @@ HAVING AVG(ra.rating) > (
 ORDER BY employee_average_rating DESC, ra.employee_name, ra.employee_id;
 \end{lstlisting}
 
-\textbf{MySQL 8.4 results.} The test used BeeBooking Demo Salon and the inclusive
+\textbf{Results on the employee test data.} The test used BeeBooking Demo Salon and the inclusive
 21 November--20 December 2026 range. Q-05 returned the following rows.
 \begin{center}
 \begin{tabular}{lrrrr}
@@ -1634,8 +1636,15 @@ SmartQueueApointmentPlatform/
   Dataset_insert/
     faker_worker.py      # Seed data generator
     osm_fetch.py         # OpenStreetMap Overpass API fetcher
+    data/                # osm_businesses.json (downloaded OpenStreetMap data)
+  docs/                  # milestone reports, ER diagrams, presentation, evidence
   config.py              # Flask config loaded from .env
   run.py                 # Entry point
+  requirements.txt       # Flask, mysql-connector-python, python-dotenv, Faker
+  setup.ps1              # creates .venv, installs packages, writes .env
+  .env.example           # settings template without secrets
+  README.md              # overview and setup
+  TEST_CREDENTIALS.md    # test accounts of every role
 \end{lstlisting}
 
 \needspace{4\baselineskip}\subsection*{5.2 Database Connectivity and Raw SQL Integration}
@@ -2010,7 +2019,7 @@ Queue ticket uniqueness under InnoDB \texttt{REPEATABLE READ} & \texttt{before\_
 Queue wait-time query latency (NFR-15) & Indexed correlated subqueries in Q-09 leveraging \texttt{uq\_queue\_entries\_ticket (queue\_id, ticket\_no)} without full-table scans & Verified with 100 waiting entries across 20 live Flask requests: avg 5.51\,ms, max 9.78\,ms (requirement: $<$ 1,000\,ms). \\ \hline
 Concurrent employee availability changes & Lock the employee row with \texttt{SELECT ... FOR UPDATE} before checking shift or leave changes. & Overlaps are rejected. Shift changes that would uncover an upcoming confirmed booking are blocked. \\ \hline
 Changes that could break existing bookings (closing a day, deactivating an employee, changing a role) & The affected employee rows are locked first, then upcoming confirmed appointments and shifts are checked in the same transaction & The change is refused with a message that explains what must be resolved first. \\ \hline
-pdfLaTeX / XeLaTeX font compatibility & \texttt{iftex} package with PDFLaTeX-safe fallback fonts (\texttt{lmodern}) and Unicode punctuation declarations & Report compiles cleanly on both Overleaf and local \texttt{pdflatex}. \\ \hline
+Realistic and consistent sample data & Real business names, addresses and opening hours from OpenStreetMap; Faker generates people. Appointments are placed only inside shifts and opening hours, skip leave days and never overlap. Dates are relative to the day of the seed run. & 14,059 appointments with 0 overlaps and 0 constraint violations. Remaining limitation: open queues exist only for the seed day, so the seed is run again before a demo. \\ \hline
 \end{longtable}
 
 \needspace{4\baselineskip}\subsection*{6.4 Report Quality}
@@ -2020,7 +2029,7 @@ This criterion is assessed across the entire report based on completeness, clari
 % ─────────────────────────────────────────────────────────────
 \section*{7. Individual Contributions}
 
-\textit{All group members are required to attend, actively participate, and demonstrate their individual contributions during the live demo (December 23 \& 30, 2026).}
+\textit{All group members are required to attend, actively participate, and demonstrate their individual contributions in the project presentation (23 or 30 December 2026) and in the live demo with the assigned TA.}
 
 \begin{longtable}{|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.18\linewidth}|>{\raggedright\arraybackslash}p{0.21\linewidth}|>{\raggedright\arraybackslash}p{0.29\linewidth}|}
 \hline
@@ -2028,9 +2037,9 @@ This criterion is assessed across the entire report based on completeness, clari
 \endhead
 Hüseyin Teke, 150230089 & huseyinteeke & users, businesses, business\_hours, business\_owners / FR-01--07 & Registration, login and session decorators, profile and password, business CRUD and search, admin panel, Q-01, Q-02; OpenStreetMap import and user/business seed data; final cross-module checks and fixes \\ \hline
 Efe Karan Hacımustafaoğlu, 150240313 & chiEFE06 & services, service\_categories, employee\_services / FR-08--14 & Service and category CRUD, employee--service assignment, service list and detail pages, service report, Q-03, Q-04 (\path{app/services.py}, \path{sql/crud/}) \\ \hline
-Daniel Ikeoluwa Akosile, 150220936 & itu-itis23-akosile22 & employees, employee\_schedules, employee\_time\_off / FR-15--21, NFR-07--09 & Employee management, shifts, time off, booking ratings, My Schedule, Q-05, Q-06, and staff seed data. \href{https://github.com/huseyinteeke/SmartQueueApointmentPlatform/pull/12}{PR \#12}. \\ \hline
+Daniel Ikeoluwa Akosile, 150220936 & itu-itis23-akosile22 (also Dannyclops) & employees, employee\_schedules, employee\_time\_off / FR-15--21, NFR-07--09 & Employee management, shifts, time off, booking ratings, My Schedule, Q-05, Q-06, and staff seed data. \href{https://github.com/huseyinteeke/SmartQueueApointmentPlatform/pull/12}{PR \#12}. \\ \hline
 Yunus Kaan Öztürk, 150230107 & kaanyunus-ozturk & appointments, reviews / FR-22--28, NFR-10--12 & Faker seeding (\texttt{seed\_appointments}, \texttt{seed\_reviews}); raw SQL CRUD \& complex queries (Q-07, Q-08, Q-11); Flask \texttt{app/appointments.py} (13 routes) \& 7 templates with \texttt{FOR UPDATE} locking, session RBAC, business navigation links, BCNF analysis, and 26-case RBAC/CRUD verification \\ \hline
-Kerem Kavun, 150230014 & KeremKavun & queues, queue\_entries / FR-29--35, NFR-13--15 & Faker queue seeding (\texttt{seed\_queues}: 600 queues, 8,991 entries); raw SQL CRUD (\texttt{queues.sql}, \texttt{queue\_entries.sql}) and complex queries (Q-09, Q-10); Flask \texttt{app/queues.py} (13 routes) \& 7 templates with session RBAC, guest privacy, 10s auto-refresh, \texttt{FOR UPDATE} MVCC concurrency fix, BCNF analysis, 6 live UI screenshots, 20-thread NFR-13 stress test, and 100-entry NFR-15 latency benchmark \\ \hline
+Kerem Kavun, 150230014 & KeremKavun & queues, queue\_entries / FR-29--35, NFR-13--15 & Faker queue seeding (\texttt{seed\_queues}: 600 queues, 8,867 entries); raw SQL CRUD (\texttt{queues.sql}, \texttt{queue\_entries.sql}) and complex queries (Q-09, Q-10); Flask \texttt{app/queues.py} (13 routes) \& 7 templates with session RBAC, guest privacy, 10s auto-refresh, \texttt{FOR UPDATE} MVCC concurrency fix, BCNF analysis, 6 live UI screenshots, 20-thread NFR-13 stress test, and 100-entry NFR-15 latency benchmark \\ \hline
 \end{longtable}
 
 % ─────────────────────────────────────────────────────────────

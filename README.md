@@ -123,7 +123,7 @@ TEST_CREDENTIALS.md    accounts for testing the app
 
 ## Setup
 
-Requirements: Python 3.11 or newer, MySQL Server 8.
+Requirements: Python 3.12 or newer, MySQL Server 8.
 
 1. Clone the repository:
    ```bash
