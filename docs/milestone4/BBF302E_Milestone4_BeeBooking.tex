@@ -61,6 +61,16 @@
   }{}%
 }
 
+% Keep queue-evidence/ beside this file when compiling the report.
+\newcommand{\queueevidence}[3]{%
+  \IfFileExists{queue-evidence/#1.png}{%
+    \par\noindent\begin{minipage}{\linewidth}\centering
+    \includegraphics[width=.95\linewidth,height=.38\textheight,keepaspectratio]{queue-evidence/#1.png}\par
+    \vspace{3pt}{\small\textbf{Queue evidence #2.} #3}\par
+    \end{minipage}\par\medskip
+  }{}%
+}
+
 \definecolor{titleblue}{HTML}{1F3864}
 \definecolor{headblue}{HTML}{2E5597}
 \definecolor{guidegray}{HTML}{808080}
@@ -271,6 +281,57 @@ CREATE TABLE employee_time_off (
 ) ENGINE = InnoDB;
 \end{lstlisting}
 
+\paragraph{Queue tables (Kerem Kavun).}
+The definitions below from \path{sql/schema.sql} implement \texttt{queues} and its weak
+entity \texttt{queue\_entries}. \texttt{queues} links each daily queue to a business
+(\texttt{ON DELETE CASCADE}) and optionally to a service (\texttt{ON DELETE SET NULL}),
+enforcing positive capacity and average service time via \texttt{CHECK} constraints.
+\texttt{queue\_entries} enforces unique ticket numbers per queue with composite
+\texttt{UNIQUE (queue\_id, ticket\_no)} (NFR-13), preserves historical entries with
+\texttt{ON DELETE RESTRICT} on \texttt{customer\_id}, and records the serving employee
+optionally via \texttt{served\_by} (\texttt{ON DELETE SET NULL}).
+
+\begin{lstlisting}[language=SQL]
+CREATE TABLE queues (
+    queue_id        INT      NOT NULL AUTO_INCREMENT,
+    business_id     INT      NOT NULL,
+    service_id      INT      NULL,
+    queue_date      DATE     NOT NULL,
+    max_capacity    SMALLINT NOT NULL,
+    status          ENUM('open', 'closed') NOT NULL DEFAULT 'open',
+    avg_service_min SMALLINT NOT NULL DEFAULT 15,
+    created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (queue_id),
+    CONSTRAINT chk_queues_capacity CHECK (max_capacity > 0),
+    CONSTRAINT chk_queues_avg_service CHECK (avg_service_min > 0),
+    CONSTRAINT fk_queues_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE,
+    CONSTRAINT fk_queues_service FOREIGN KEY (service_id)
+        REFERENCES services (service_id) ON DELETE SET NULL
+) ENGINE = InnoDB;
+
+CREATE TABLE queue_entries (
+    entry_id       INT      NOT NULL AUTO_INCREMENT,
+    queue_id       INT      NOT NULL,
+    customer_id    INT      NOT NULL,
+    ticket_no      SMALLINT NOT NULL,
+    status         ENUM('waiting', 'called', 'served', 'left', 'no_show') NOT NULL DEFAULT 'waiting',
+    joined_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    called_at      DATETIME NULL,
+    served_at      DATETIME NULL,
+    served_by      INT      NULL,
+    PRIMARY KEY (entry_id),
+    UNIQUE KEY uq_queue_entries_ticket (queue_id, ticket_no),
+    CONSTRAINT chk_queue_entries_ticket CHECK (ticket_no > 0),
+    CONSTRAINT fk_queue_entries_queue FOREIGN KEY (queue_id)
+        REFERENCES queues (queue_id) ON DELETE CASCADE,
+    CONSTRAINT fk_queue_entries_customer FOREIGN KEY (customer_id)
+        REFERENCES users (user_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_queue_entries_employee FOREIGN KEY (served_by)
+        REFERENCES employees (employee_id) ON DELETE SET NULL
+) ENGINE = InnoDB;
+\end{lstlisting}
+
 \needspace{4\baselineskip}\subsection*{2.5 Changes from Previous Milestones}
 
 \begin{longtable}{|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|>{\raggedright\arraybackslash}p{0.22\linewidth}|}
@@ -283,7 +344,7 @@ Employee reports & Standalone Q-06. Q-05 and its report page were pending. & One
 Appointments \& Reviews auth/RBAC (\texttt{app/appointments.py}) & Demo customer/owner dropdown selectors in M3 views & Session-based \texttt{g.user}, \texttt{@login\_required}, \texttt{@roles\_required}, and per-role ownership/IDOR checks (customer, owner, employee, admin) & Fulfill NFR-01, NFR-03, and FR-24 security requirements for Milestone 4. \\ \hline
 Q-07 active filter \& business page links & Q-07 checked employee/service active flags only; appointment/review routes lacked links on business detail page & Added \texttt{b.is\_active = TRUE} in Q-07 and booking checks; added Book, Reviews, Schedule, and Reports links to \texttt{businesses/detail.html} & Block bookings on deactivated businesses and streamline end-to-end navigation. \\ \hline
 Service reports (\texttt{app/services.py}) & Q-03, Q-04 were standalone SQL scripts & Integrated into Flask owner dashboard (\texttt{GET /services/\{id\}/report}); real revenue and unbooked-service data rendered via Jinja2 & Owners needed live data, not offline queries \\ \hline
-Queue management (\texttt{app/queues.py}) & Walk-in queue design existed in schema & Fully implemented: create, join, call-next, desk view; Q-09 and Q-10 power live stats & Required for FR-29--35 completion \\ \hline
+Queue management (\texttt{app/queues.py}) & Pre-auth demo selectors in M3 draft & Full session RBAC (\texttt{@login\_required}, \texttt{@roles\_required}), guest privacy (NFR-03), \texttt{/queues/my-tickets}, active-business join guard, \texttt{buffered=True} cursors, \texttt{db.rollback()} MVCC snapshot fix before \texttt{FOR UPDATE}, owner links on \texttt{businesses/detail.html}, and NFR-13/NFR-15 benchmarks & Complete FR-29--35, NFR-01/03/13--15 security, concurrency, and usability requirements for Milestone 4. \\ \hline
 \end{longtable}
 
 % ─────────────────────────────────────────────────────────────
@@ -306,8 +367,8 @@ Queue management (\texttt{app/queues.py}) & Walk-in queue design existed in sche
 \texttt{employee\_services} & (\texttt{employee\_id}, \texttt{service\_id}) & (\texttt{employee\_id}, \texttt{service\_id}) $\rightarrow$ assigned\_at \\ \hline
 \texttt{appointments} & \texttt{appointment\_id} \newline \textit{(prime: appointment\_id)} & \texttt{appointment\_id} $\rightarrow$ customer\_id, employee\_id, service\_id, appointment\_date, start\_time, end\_time, booked\_price, status, created\_at, updated\_at \\ \hline
 \texttt{reviews} & \texttt{review\_id}, \texttt{appointment\_id} \newline \textit{(prime: review\_id, appointment\_id)} & \texttt{review\_id} $\rightarrow$ appointment\_id, rating, comment, owner\_reply, replied\_at, created\_at, updated\_at \newline \texttt{appointment\_id} $\rightarrow$ review\_id, rating, comment, owner\_reply, replied\_at, created\_at, updated\_at \\ \hline
-\texttt{queues} & \texttt{queue\_id} & \texttt{queue\_id} $\rightarrow$ business\_id, service\_id, queue\_date, max\_capacity, status, avg\_service\_min, created\_at \\ \hline
-\texttt{queue\_entries} & \texttt{entry\_id}, (\texttt{queue\_id}, \texttt{ticket\_no}) & \texttt{entry\_id} $\rightarrow$ queue\_id, customer\_id, ticket\_no, status, joined\_at, called\_at, served\_at, served\_by \\ \hline
+\texttt{queues} & \texttt{queue\_id} \newline \textit{(prime: queue\_id)} & \texttt{queue\_id} $\rightarrow$ business\_id, service\_id, queue\_date, max\_capacity, status, avg\_service\_min, created\_at \\ \hline
+\texttt{queue\_entries} & \texttt{entry\_id}, (\texttt{queue\_id}, \texttt{ticket\_no}) \newline \textit{(prime: entry\_id, queue\_id, ticket\_no)} & Each candidate key determines \texttt{customer\_id}, \texttt{status}, \texttt{joined\_at}, \texttt{called\_at}, \texttt{served\_at}, \texttt{served\_by}, and the other candidate key. \\ \hline
 \texttt{business\_owners} & \texttt{owner\_id}, \texttt{user\_id} & \texttt{owner\_id} $\rightarrow$ user\_id, company\_title, tax\_number, is\_verified, verified\_at, created\_at \newline \texttt{user\_id} $\rightarrow$ owner\_id, company\_title, tax\_number, is\_verified, verified\_at, created\_at \\ \hline
 \texttt{business\_hours} & (\texttt{business\_id}, \texttt{day\_of\_week}) \newline \textit{(alt: business\_hours\_id)} & Each key determines \texttt{open\_time}, \texttt{close\_time}, \texttt{is\_closed} and the other key. \\ \hline
 \texttt{service\_categories} & \texttt{category\_id}, (\texttt{business\_id}, \texttt{name}) & Each key determines \texttt{description} and the other key. \\ \hline
@@ -326,7 +387,9 @@ Queue management (\texttt{app/queues.py}) & Walk-in queue design existed in sche
 \texttt{employee\_time\_off} & BCNF & The leave end, reason, note and creation time depend on the leave ID or the complete employee and start-date key. \\ \hline
 \texttt{appointments} & BCNF & All attributes are atomic (1NF); the sole candidate key \texttt{appointment\_id} is single-column, so no partial dependency can exist (2NF); the only non-trivial determinant is \texttt{appointment\_id} (3NF and BCNF). Neither \texttt{(employee\_id, appointment\_date, start\_time)} (cancelled/no-show slots may be rebooked), \texttt{service\_id} $\rightarrow$ \texttt{booked\_price} (price snapshot at booking time), nor \texttt{(service\_id, start\_time)} $\rightarrow$ \texttt{end\_time} (duration snapshot if \texttt{services.duration\_min} later changes) holds as an FD. \\ \hline
 \texttt{reviews} & BCNF & All attributes are atomic (1NF); both candidate keys (\texttt{review\_id} and \texttt{NOT NULL UNIQUE} \texttt{appointment\_id}) are single-column (2NF); every non-trivial determinant is a candidate key (3NF and BCNF). Since each review admits at most one owner reply (0..1), \texttt{owner\_reply} and \texttt{replied\_at} depend directly on the candidate keys. \\ \hline
-\textit{\color{guidegray}[Remaining 9 relations]} & \textit{\color{guidegray}[3NF/BCNF]} & \textit{\color{guidegray}[Justification]} \\ \hline
+\texttt{queues} & BCNF & All attributes are atomic (1NF); the sole candidate key \texttt{queue\_id} is single-column (2NF); no non-key attribute determines another (3NF and BCNF). \texttt{avg\_service\_min} is a per-queue owner setting (and \texttt{service\_id} may be \texttt{NULL}), so \texttt{service\_id} $\rightarrow$ \texttt{avg\_service\_min} does not hold. \\ \hline
+\texttt{queue\_entries} & BCNF & All attributes are atomic (1NF); every non-key attribute (\texttt{customer\_id}, \texttt{status}, timestamps, \texttt{served\_by}) depends on the full composite candidate key \texttt{(queue\_id, ticket\_no)} as well as the surrogate key \texttt{entry\_id} (2NF); every non-trivial determinant is a candidate key (3NF and BCNF). Derived values (position, wait time) are computed via Q-09 instead of stored. \\ \hline
+\textit{\color{guidegray}[Remaining 7 relations]} & \textit{\color{guidegray}[3NF/BCNF]} & \textit{\color{guidegray}[Justification]} \\ \hline
 \end{longtable}
 
 \needspace{4\baselineskip}\subsection*{3.3 Normalization Process}
@@ -352,6 +415,9 @@ candidate keys. The three employee relations require no further decomposition.
 
 \paragraph{Appointments and reviews (Yunus Kaan Öztürk).}
 No decomposition was required for \texttt{appointments} or \texttt{reviews} because both relations already satisfy BCNF as designed. Storing \texttt{booked\_price} and \texttt{end\_time} in \texttt{appointments} does not create a transitive dependency on \texttt{service\_id}: business owners may update \texttt{services.price} or \texttt{services.duration\_min} over time, whereas \texttt{appointments} preserves the immutable historical price and time window agreed at booking time (e.g., 800.00 TL vs.\ 920.00 TL for the same service on different dates in the seeded dataset). Likewise, keeping nullable \texttt{owner\_reply} and \texttt{replied\_at} columns on \texttt{reviews} avoids an unnecessary extra table because the business rule allows at most one owner reply per review.
+
+\paragraph{Queues and queue entries (Kerem Kavun).}
+No decomposition was required for \texttt{queues} or \texttt{queue\_entries} because both relations satisfy BCNF directly from the ER-to-relational mapping. Keeping \texttt{queue\_entries} as a separate weak-entity relation prevents repeating business, date, capacity, and status fields for every waiting customer. Storing \texttt{avg\_service\_min} on \texttt{queues} is not a transitive dependency on \texttt{service\_id}: general queues have \texttt{service\_id = NULL}, and even for service-specific queues the business owner can configure a custom daily \texttt{avg\_service\_min} independently of \texttt{services.duration\_min}. Likewise, derived values such as queue position, people ahead, estimated wait time, and busiest hours are never stored as columns; they are computed dynamically by Q-09 and Q-10 so no update anomalies can arise.
 
 \textit{\color{guidegray}[Insert remaining team tables' normalization explanation here.]}
 
@@ -394,9 +460,14 @@ Cancel appointment (soft) / FR-23 & U & Customer / POST \path{/appointments/<id>
 View schedule \& update status / FR-24, FR-25 & R, U & Owner, Employee, Admin \newline GET \path{/appointments/schedule} \newline POST \path{/appointments/<id>/status} & appointments, services, businesses, business\_owners, employees, users & Yunus Kaan \\ \hline
 Write, view, edit, delete review / FR-27 & C, R, U, D & Customer (D: +Admin) \newline \path{/appointments/<id>/review} \newline \path{/appointments/reviews[/<id>/(edit|delete)]} & reviews, appointments, services, businesses, users & Yunus Kaan \\ \hline
 Post or remove owner reply / FR-28 & U & Owner, Admin / POST \path{/appointments/reviews/<id>/reply} & reviews, appointments, services, businesses, business\_owners & Yunus Kaan \\ \hline
-Create queue / FR-29 & C & Owner / POST \path{/businesses/<id>/queues/manage} & queues & Kerem Kavun \\ \hline
-Join queue / FR-30 & C & Customer / POST \path{/queues/<id>/join} & queue\_entries & Kerem Kavun \\ \hline
-Call next / FR-33 & U & Employee / POST \path{/queues/<id>/call-next} & queue\_entries & Kerem Kavun \\ \hline
+Create queue / FR-29 & C & Owner, Admin / POST \path{/businesses/<id>/queues/manage} & queues, services & Kerem Kavun \\ \hline
+Update, toggle or delete queue / FR-29 & U, D & Owner, Admin \newline POST \path{/queues/<id>/update} \newline POST \path{/queues/<id>/delete} & queues, queue\_entries & Kerem Kavun \\ \hline
+Public queue display / FR-34 & R & Guest, all \newline GET \path{/queues/} \newline GET \path{/businesses/<id>/queues} & queues, businesses, services, queue\_entries & Kerem Kavun \\ \hline
+Join queue / FR-30, NFR-13 & C & Customer / POST \path{/queues/<id>/join} & queues, businesses, queue\_entries & Kerem Kavun \\ \hline
+Track ticket \& my tickets / FR-31 & R & Customer (or staff/owner) \newline GET \path{/queues/entries/<id>} \newline GET \path{/queues/my-tickets} & queue\_entries, queues, businesses, services, users, employees & Kerem Kavun \\ \hline
+Leave queue / FR-32 & U & Customer / POST \path{/queues/entries/<id>/leave} & queue\_entries & Kerem Kavun \\ \hline
+Call next \& mark served/no-show / FR-33 & R, U & Employee, Owner, Admin \newline GET \path{/queues/<id>/desk} \newline POST \path{/queues/<id>/call-next} \newline POST \path{/queues/entries/<id>/status} & queue\_entries, queues, employees, users & Kerem Kavun \\ \hline
+Queue statistics / FR-35 & R & Owner, Admin / GET \path{/businesses/<id>/queues/stats} & queues, queue\_entries, businesses, business\_owners & Kerem Kavun \\ \hline
 \end{longtable}
 \endgroup
 
@@ -605,6 +676,71 @@ DELETE FROM businesses WHERE business_id = %s;
 
 \huseyinevidence{business-create}{3}{New business form (\texttt{GET /businesses/create}). The owner dropdown is pre-populated via a SELECT on \texttt{business\_owners}; submission runs the 8-insert transaction.}
 \huseyinevidence{business-edit}{4}{Edit business form (\texttt{GET /businesses/\{id\}/edit}). Details and opening hours are saved by separate POST actions to prevent partial overwrites.}
+
+\paragraph{Virtual Queues and Queue Entries CRUD (Kerem Kavun --- \texttt{app/queues.py}, \texttt{sql/crud/queues.sql}, \texttt{sql/crud/queue\_entries.sql}).}
+All queue operations execute parameterized raw SQL through \texttt{mysql-connector-python}. Business owners (and admins) create, update, open/close, and delete daily queues on \texttt{/businesses/<id>/queues/manage} (FR-29); deleting an empty queue executes a physical \texttt{DELETE}, whereas deleting a queue that already has \texttt{queue\_entries} safely sets \texttt{status = 'closed'} so historical wait-time statistics (FR-35) are never lost. Customers join an open queue via \texttt{POST /queues/<id>/join} (FR-30, NFR-13) inside an explicit InnoDB transaction: \texttt{db.rollback()} first ends the implicit read-only transaction opened by \texttt{load\_logged\_in\_user()}, then \texttt{SELECT ... FROM queues JOIN businesses ... FOR UPDATE} locks the parent queue row so that the subsequent active-business, open-status, duplicate-ticket, and capacity checks read the latest committed state and assign \texttt{COALESCE(MAX(ticket\_no), 0) + 1} atomically. Waiting customers may leave via \texttt{UPDATE status = 'left'} (FR-32), and active employees at that business call the lowest waiting \texttt{ticket\_no} with \texttt{FOR UPDATE} and mark called tickets as \texttt{served} (setting \texttt{served\_at = NOW()}) or \texttt{no\_show} (FR-33).
+
+\begin{lstlisting}[language=Python]
+# app/queues.py -- Atomic transactional queue join (FR-30, NFR-13)
+@bp.route("/queues/<int:queue_id>/join", methods=["POST"])
+@roles_required("customer")
+def join_queue(queue_id):
+    customer_id = g.user["user_id"]
+    db = get_db()
+    db.rollback()  # release before_request snapshot before acquiring FOR UPDATE lock
+    cursor = db.cursor(dictionary=True, buffered=True)
+    try:
+        cursor.execute(
+            "SELECT q.queue_id, q.business_id, q.status, q.max_capacity, "
+            "       b.is_active AS business_active "
+            "FROM queues q JOIN businesses b ON b.business_id = q.business_id "
+            "WHERE q.queue_id = %s FOR UPDATE", (queue_id,))
+        q = cursor.fetchone()
+        # ... validate q exists, business_active, status == 'open', no active duplicate ticket
+        cursor.execute(
+            "SELECT COUNT(*) AS cnt, COALESCE(MAX(ticket_no), 0) AS max_ticket "
+            "FROM queue_entries WHERE queue_id = %s", (queue_id,))
+        agg = cursor.fetchone()
+        if agg["cnt"] >= q["max_capacity"]:
+            db.rollback(); flash("This queue has reached its maximum capacity.", "warning")
+            return redirect(url_for("queues.public_display", business_id=q["business_id"]))
+        cursor.execute(
+            "INSERT INTO queue_entries (queue_id, customer_id, ticket_no, status) "
+            "VALUES (%s, %s, %s, 'waiting')", (queue_id, customer_id, agg["max_ticket"] + 1))
+        entry_id = cursor.lastrowid
+        db.commit()
+        return redirect(url_for("queues.ticket_status", entry_id=entry_id))
+    except mysql.connector.Error:
+        db.rollback(); raise
+    finally:
+        cursor.close()
+\end{lstlisting}
+
+\begin{lstlisting}[language=SQL]
+-- FR-29: Create, update, and safe-delete (or close if entries exist) a daily queue
+INSERT INTO queues (business_id, service_id, queue_date, max_capacity, status, avg_service_min)
+VALUES (%s, %s, %s, %s, %s, %s);
+UPDATE queues SET max_capacity = %s, avg_service_min = %s, status = %s WHERE queue_id = %s;
+SELECT COUNT(*) AS cnt FROM queue_entries WHERE queue_id = %s;
+-- If cnt == 0: DELETE FROM queues WHERE queue_id = %s;
+-- Else:        UPDATE queues SET status = 'closed' WHERE queue_id = %s;
+
+-- FR-32: Customer leaves before being called
+UPDATE queue_entries SET status = 'left'
+WHERE entry_id = %s AND customer_id = %s AND status = 'waiting';
+
+-- FR-33: Employee calls lowest waiting ticket_no (FOR UPDATE) and marks served/no_show
+SELECT entry_id, ticket_no FROM queue_entries
+WHERE queue_id = %s AND status = 'waiting' ORDER BY ticket_no ASC LIMIT 1 FOR UPDATE;
+UPDATE queue_entries SET status = 'called', called_at = NOW(), served_by = %s
+WHERE entry_id = %s;
+UPDATE queue_entries SET status = 'served', served_at = NOW()
+WHERE entry_id = %s AND status = 'called';
+\end{lstlisting}
+
+\queueevidence{manage-queues}{1}{Owner queue management (\texttt{GET /businesses/1/queues/manage}): create form, inline capacity/avg-time updates, open/close toggle, and safe-close guard on non-empty queues.}
+\queueevidence{public-display}{2}{Guest public queue display (\texttt{GET /businesses/1/queues}): shows serving ticket \#6, 4 waiting entries, 10s auto-refresh (NFR-14), and hides customer names (NFR-03).}
+\queueevidence{employee-desk}{3}{Employee queue desk (\texttt{GET /queues/30/desk}): authenticated staff view with one-click Call Next, Mark Served / Mark No-Show actions, and ordered waiting list.}
 
 \needspace{4\baselineskip}\subsection*{4.3 Complex SQL Queries}
 
@@ -941,6 +1077,96 @@ Part 3 -- Monthly appointments (sample rows):
 
 \huseyinevidence{admin-stats-q02}{6}{Q-02 live result on the admin dashboard (\texttt{GET /admin/}): summary tiles, users-per-role table, and monthly appointment breakdown.}
 
+\paragraph{Q-09: Queue Position and Estimated Waiting Time (\texttt{app/queues.py:ticket\_status}, \texttt{GET /queues/entries/<id>}, \texttt{sql/queries/q09\_queue\_position\_wait\_time.sql}).}
+Uses correlated subqueries over the composite index \texttt{uq\_queue\_entries\_ticket (queue\_id, ticket\_no)} to count waiting customers with a smaller \texttt{ticket\_no} in the same queue (\texttt{people\_ahead}), derive 1-based \texttt{queue\_position}, multiply by \texttt{queues.avg\_service\_min} for \texttt{estimated\_wait\_min}, and fetch the currently called ticket (\texttt{serving\_ticket}). Because the correlated predicates match the leading columns of \texttt{uq\_queue\_entries\_ticket}, latency stays well below the 1-second NFR-15 target even with 100 waiting customers (measured over 20 live Flask runs: min 4.85\,ms, avg 5.51\,ms, max 9.78\,ms).
+
+\begin{lstlisting}[language=SQL]
+SELECT e.entry_id, e.queue_id, e.customer_id, e.ticket_no, e.status,
+       e.joined_at, e.called_at, e.served_at,
+       u.full_name AS customer_name, emp_u.full_name AS served_by_name,
+       q.business_id, q.queue_date, q.status AS queue_status, q.avg_service_min,
+       b.name AS business_name, COALESCE(s.name, 'All services') AS service_name,
+       (SELECT COUNT(*) FROM queue_entries e2
+        WHERE e2.queue_id = e.queue_id AND e2.status = 'waiting'
+          AND e2.ticket_no < e.ticket_no) AS people_ahead,
+       (SELECT COUNT(*) FROM queue_entries e2
+        WHERE e2.queue_id = e.queue_id AND e2.status = 'waiting'
+          AND e2.ticket_no < e.ticket_no) + 1 AS queue_position,
+       (SELECT COUNT(*) FROM queue_entries e2
+        WHERE e2.queue_id = e.queue_id AND e2.status = 'waiting'
+          AND e2.ticket_no < e.ticket_no) * q.avg_service_min AS estimated_wait_min,
+       (SELECT MAX(e3.ticket_no) FROM queue_entries e3
+        WHERE e3.queue_id = e.queue_id AND e3.status = 'called') AS serving_ticket
+FROM queue_entries e
+JOIN queues q           ON q.queue_id = e.queue_id
+JOIN businesses b       ON b.business_id = q.business_id
+JOIN users u            ON u.user_id = e.customer_id
+LEFT JOIN services s    ON s.service_id = q.service_id
+LEFT JOIN employees emp ON emp.employee_id = e.served_by
+LEFT JOIN users emp_u   ON emp_u.user_id = emp.user_id
+WHERE e.entry_id = %s;
+\end{lstlisting}
+
+\textbf{Q-09 Live Result \& NFR-15 Benchmark:}
+\begingroup\fontsize{6.8}{7.8}\selectfont
+\begin{verbatim}
+Live Join & Track (Queue #30, Stüdyo Nakkaş, avg_service_min=60):
+  Ticket #11 | Status: waiting | Position: 5 | People Ahead: 4 | Est. Wait: 240 min | Serving: #6
+NFR-15 Benchmark (100 waiting entries in one queue, 20 consecutive Flask GET /queues/entries/<id> runs):
+  ticket_no=100 -> Position 100, People Ahead 99, Est. Wait 1485 min
+  Latency: min = 4.85 ms | avg = 5.51 ms | max = 9.78 ms  (requirement: < 1000 ms)
+\end{verbatim}
+\endgroup
+\queueevidence{ticket-q09}{4}{Live Q-09 ticket status page (\texttt{GET /queues/entries/<id>}) immediately after joining queue \#30, showing ticket \#11, position 5, 4 ahead, 240 min wait, 10s auto-refresh, and Leave Queue.}
+
+\paragraph{Q-10: Queue Statistics and Busiest Hours (\texttt{app/queues.py:statistics}, \texttt{GET /businesses/<id>/queues/stats}, \texttt{sql/queries/q10\_queue\_statistics.sql}).}
+Joins \texttt{queues}, \texttt{businesses}, \texttt{business\_owners}, and \texttt{queue\_entries} (with optional \texttt{start\_date}/\texttt{end\_date} filters) to compute overall served/no-show/left totals, mean waiting time (\texttt{TIMESTAMPDIFF(MINUTE, joined\_at, called\_at)}), actual service duration (\texttt{TIMESTAMPDIFF(MINUTE, called\_at, served\_at)}) across served tickets, and busiest arrival hours via \texttt{GROUP BY HOUR(qe.joined\_at) ORDER BY total\_arrivals DESC}.
+
+\begin{lstlisting}[language=SQL]
+-- Q-10 Part 1: Business queue summary (FR-35)
+SELECT COUNT(DISTINCT q.queue_id) AS total_queues,
+       COUNT(qe.entry_id) AS total_entries,
+       COALESCE(SUM(qe.status = 'served'), 0) AS served_count,
+       COALESCE(SUM(qe.status = 'no_show'), 0) AS no_show_count,
+       COALESCE(SUM(qe.status = 'left'), 0) AS left_count,
+       ROUND(AVG(CASE WHEN qe.status = 'served' AND qe.called_at IS NOT NULL
+                      THEN TIMESTAMPDIFF(MINUTE, qe.joined_at, qe.called_at) END), 1) AS avg_wait_min,
+       ROUND(AVG(CASE WHEN qe.status = 'served' AND qe.called_at IS NOT NULL AND qe.served_at IS NOT NULL
+                      THEN TIMESTAMPDIFF(MINUTE, qe.called_at, qe.served_at) END), 1) AS avg_service_actual_min
+FROM queues q
+JOIN businesses b      ON b.business_id = q.business_id
+JOIN business_owners o ON o.owner_id = b.owner_id
+LEFT JOIN queue_entries qe ON qe.queue_id = q.queue_id
+WHERE q.business_id = %s;
+
+-- Q-10 Part 2: Busiest hours grouped by arrival hour
+SELECT HOUR(qe.joined_at) AS arrival_hour,
+       COUNT(qe.entry_id) AS total_arrivals,
+       COALESCE(SUM(qe.status = 'served'), 0) AS served_count,
+       ROUND(AVG(CASE WHEN qe.status = 'served' AND qe.called_at IS NOT NULL
+                      THEN TIMESTAMPDIFF(MINUTE, qe.joined_at, qe.called_at) END), 1) AS avg_wait_min
+FROM queues q
+JOIN businesses b      ON b.business_id = q.business_id
+JOIN business_owners o ON o.owner_id = b.owner_id
+JOIN queue_entries qe  ON qe.queue_id = q.queue_id
+WHERE q.business_id = %s
+GROUP BY HOUR(qe.joined_at)
+ORDER BY total_arrivals DESC, arrival_hour ASC;
+\end{lstlisting}
+
+\textbf{Q-10 Live Flask Result (\texttt{GET /businesses/1/queues/stats} --- Stüdyo Nakkaş, 30 daily queues):}
+\begingroup\fontsize{6.8}{7.8}\selectfont
+\begin{verbatim}
+Summary: total_queues=30 | total_entries=465 | served=356 | no_show=65 | left=39
+         avg_wait_min=19.0 min | avg_service_actual_min=45.7 min
+Busiest hours:
+  18:00 - 18:59 -> 265 arrivals | 205 served | avg wait 19.0 min
+  17:00 - 17:59 -> 165 arrivals | 125 served | avg wait 19.5 min
+  19:00 - 19:59 ->  35 arrivals |  26 served | avg wait 17.2 min
+\end{verbatim}
+\endgroup
+\queueevidence{queue-stats-q10}{5}{Live Q-10 owner statistics dashboard (\texttt{GET /businesses/1/queues/stats}) showing average wait time, served count, busiest-hours bar chart, and recent daily queues.}
+
 % ─────────────────────────────────────────────────────────────
 \section*{5. Flask Architecture and Application Documentation [3 Points]}
 
@@ -1072,9 +1298,19 @@ GET, POST \path{/appointments/reviews/<id>/edit} & edit\_review / review\_form.h
 POST \path{/appointments/reviews/<id>/delete} & delete\_review / redirect & FR-27 / Customer (author), Admin & DELETE \\ \hline
 POST \path{/appointments/reviews/<id>/reply} & reply\_review / redirect & FR-28 / Owner, Admin & UPDATE (5-table JOIN) \\ \hline
 GET \path{/appointments/reports} & reports / appointments/reports.html & FR-24, 25, 27, 28 / Owner, Admin & SELECT / Q-08, Q-11 \\ \hline
-GET \path{/queues/} & index / queues/index.html & FR-34 / Public & SELECT \\ \hline
-POST \path{/queues/<id>/join} & join\_queue & FR-30 / Customer & SELECT FOR UPDATE, INSERT \\ \hline
-GET \path{/queues/<id>/desk} & employee\_desk & FR-33 / Employee & SELECT \\ \hline
+GET \path{/queues/} & queues.index / queues/index.html & FR-34 / Public & SELECT (open queues) \\ \hline
+GET \path{/businesses/<id>/queues} & public\_display / queues/display.html & FR-30, FR-34 / Public & SELECT (serving \& waiting) \\ \hline
+GET \path{/queues/my-tickets} & my\_tickets / queues/my\_tickets.html & FR-31, FR-32 / Customer & SELECT (correlated count) \\ \hline
+POST \path{/queues/<id>/join} & join\_queue / redirect & FR-30, NFR-13 / Customer & SELECT FOR UPDATE, INSERT \\ \hline
+GET \path{/queues/entries/<id>} & ticket\_status / queues/ticket.html & FR-31 / Ticket owner or staff & SELECT / Q-09 \\ \hline
+POST \path{/queues/entries/<id>/leave} & leave\_queue / redirect & FR-32 / Customer (owner) & UPDATE (\texttt{status='left'}) \\ \hline
+GET, POST \path{/businesses/<id>/queues/manage} & manage\_queues / queues/manage.html & FR-29 / Owner, Admin & SELECT, INSERT \\ \hline
+POST \path{/queues/<id>/update} & update\_queue / redirect & FR-29 / Owner, Admin & SELECT, UPDATE \\ \hline
+POST \path{/queues/<id>/delete} & delete\_queue / redirect & FR-29 / Owner, Admin & SELECT, DELETE / UPDATE \\ \hline
+GET \path{/queues/<id>/desk} & employee\_desk / queues/desk.html & FR-33 / Employee, Owner, Admin & SELECT (desk view) \\ \hline
+POST \path{/queues/<id>/call-next} & call\_next / redirect & FR-33 / Employee, Owner, Admin & SELECT FOR UPDATE, UPDATE \\ \hline
+POST \path{/queues/entries/<id>/status} & mark\_entry\_status / redirect & FR-33 / Employee, Owner, Admin & SELECT, UPDATE \\ \hline
+GET \path{/businesses/<id>/queues/stats} & statistics / queues/stats.html & FR-35 / Owner, Admin & SELECT / Q-10 \\ \hline
 GET \path{/admin/} & stats / admin/stats.html & FR-07 / Admin & SELECT / Q-02 \\ \hline
 \end{longtable}
 \endgroup
@@ -1109,6 +1345,9 @@ The query orders the day's appointments by start time, then by appointment ID.
 
 \paragraph{Appointments and Reviews Flow (Yunus Kaan Öztürk).}
 From \texttt{businesses/detail.html} or \texttt{services/detail.html}, a logged-in customer clicks \textit{Book Appointment} / \textit{Book This Service}, opening \texttt{GET /appointments/book} with pre-selected business/service parameters. Selecting an employee and date runs Q-07 (\texttt{WITH RECURSIVE}) to render only free 15-minute slot buttons. Submitting a slot triggers \texttt{POST /appointments/book}, which locks the employee row, verifies all availability and overlap rules, records \texttt{booked\_price}, and redirects to \texttt{GET /appointments/} with a confirmation flash. From \textit{My Appointments}, confirmed bookings starting at least 2 hours away expose \textit{Reschedule} and \textit{Cancel} controls; once an assigned employee or business owner marks the booking \texttt{completed} on \texttt{/appointments/schedule}, the customer can write, edit, or delete a review, and the business owner can post or remove replies on \texttt{/appointments/reviews} and inspect Q-08/Q-11 metrics on \texttt{/appointments/reports}.
+
+\paragraph{Virtual Queues Flow (Kerem Kavun --- \texttt{app/queues.py}, \texttt{app/templates/queues/}).}
+From the navbar \textit{Queues} link (\texttt{/queues/}) or a business page (\textit{Virtual Queues}), guests and customers open \texttt{GET /businesses/<id>/queues}, which renders live serving tickets and waiting counts with 10-second JavaScript auto-refresh (NFR-14) while hiding other customers' personal names from public viewers (NFR-03). Logged-in customers click \textit{Join Queue \& Take Ticket}, executing the \texttt{FOR UPDATE} transaction in \texttt{join\_queue()} and redirecting to \texttt{GET /queues/entries/<id>}, where Q-09 renders their live position, people ahead, and estimated wait time alongside a \textit{Leave Queue} action (FR-32) and a \textit{My Queue Tickets} shortcut (\texttt{/queues/my-tickets}). Active staff of that business open \texttt{GET /queues/<id>/desk} to call the next lowest waiting ticket (\texttt{POST /queues/<id>/call-next}) and mark called tickets as \texttt{served} or \texttt{no\_show} (FR-33). Business owners access \textit{Manage Queues} and \textit{Queue Statistics} directly from \texttt{businesses/detail.html} or the queue header to create, edit, open/close, or safely delete daily queues (FR-29) and analyze Q-10 wait times and busiest hours with date-range filters (FR-35).
 
 \textit{\color{guidegray}[Insert remaining module workflows and UI screenshots here.]}
 
@@ -1152,6 +1391,25 @@ Customer 1   POST /appointments/reviews/1501/delete           -> 302 Physical DE
 \end{verbatim}
 \endgroup
 \appointmentevidence{rbac-403}{4}{HTTP 403 Forbidden returned when a logged-in customer requests \texttt{/appointments/schedule}.}
+
+\textbf{Virtual Queues RBAC, Concurrency \& Privacy Verification (Kerem Kavun --- Automated Suite + 20-Thread Stress Test):}
+\begingroup\fontsize{6.6}{7.6}\selectfont
+\begin{verbatim}
+Guest        GET  /businesses/1/queues                        -> 200 OK (public display, names hidden)
+Guest        GET  /businesses/1/queues/manage, /stats; /desk  -> 302 Redirect to /auth/login
+Guest        POST /queues/30/join; GET /queues/my-tickets     -> 302 Redirect to /auth/login
+Customer 1   GET  /businesses/1/queues/manage, /stats; /desk  -> 403 Forbidden (NFR-01)
+Customer 1   POST /queues/30/join -> GET /queues/entries/9109 -> 302 / 200 Ticket #11 (Q-09 pos 5)
+Customer 2   GET  /queues/entries/9109; POST .../leave        -> 403 Forbidden (NFR-03 privacy/IDOR)
+Customer 1   POST /queues/entries/9109/leave                  -> 302 Updated status='left' (FR-32)
+Other Staff  GET  /queues/30/desk; POST /queues/30/call-next  -> 403 Forbidden (wrong business)
+Active Staff POST /queues/30/call-next -> .../status (served) -> 302 Called & served (served_by=1)
+Other Owner  GET  /businesses/1/queues/manage, /stats         -> 403 Forbidden (not business owner)
+True Owner   POST /manage -> /update -> /delete (empty/full)  -> 302 Empty deleted; non-empty closed
+20 Threads   POST /queues/<tmp>/join (max_capacity=15, NFR-13)-> 15 joined (#1..#15), 5 full, 0 errors
+\end{verbatim}
+\endgroup
+\queueevidence{queue-rbac-403}{6}{HTTP 403 Forbidden returned when a logged-in customer attempts to open the owner-only queue management route (\texttt{GET /businesses/1/queues/manage}).}
 
 \textit{\color{guidegray}[Insert screenshots: login page, role-restricted access denial (403), and other module RBAC evidence.]}
 
@@ -1208,8 +1466,8 @@ Employee table counts below were measured after one run of the project seed scri
 \texttt{employee\_time\_off} & Upcoming vacation periods & 60 & \texttt{seed\_time\_off} \\ \hline
 \texttt{appointments} & 180 days history + 14 days future shifts & 14,189 & \texttt{seed\_appointments} (completed, confirmed, cancelled, no\_show; 0 overlaps, historical \texttt{booked\_price} snapshots) \\ \hline
 \texttt{reviews} & Distinct completed appointments & 1,500 & \texttt{seed\_reviews} (ratings 1--5, optional comments \& owner replies; 0 invalid timestamps) \\ \hline
-\texttt{queues} & 20 businesses $\times$ 30 open days & 600 & \texttt{seed\_queues} (20 open today, 580 closed) \\ \hline
-\texttt{queue\_entries} & Arrivals within opening hours & 8,939 & \texttt{seed\_queues} (sequential \texttt{ticket\_no}, 0 capacity violations) \\ \hline
+\texttt{queues} & 20 businesses $\times$ 30 open days & 600 & \texttt{seed\_queues} (20 open today, 580 closed; 317 service-specific, 283 general) \\ \hline
+\texttt{queue\_entries} & Arrivals within opening hours & 8,991 & \texttt{seed\_queues} (sequential \texttt{ticket\_no}, 0 timestamp/capacity/business-mismatch violations) \\ \hline
 \end{longtable}
 
 \needspace{4\baselineskip}\subsection*{6.3 Challenges and Solutions}
@@ -1221,7 +1479,8 @@ Employee table counts below were measured after one run of the project seed scri
 Appointment double-booking under concurrent requests & \texttt{SELECT ... FOR UPDATE} lock on the employee row inside a transaction in \texttt{appointments.py} and \texttt{sql/crud/appointments.sql} & Prevents race conditions; verified by duplicate-slot booking test (NFR-10). \\ \hline
 Unbuffered cursor error on multi-query transactions (\texttt{mysql-connector-python}) & Switched transactional cursors in \texttt{book()} and \texttt{reschedule()} to \texttt{cursor(dictionary=True, buffered=True)} & Eliminated \texttt{Unread result found} errors across sequential validation queries inside transactions. \\ \hline
 Status reversion breaking NFR-10 and review integrity & Restricted \texttt{update\_status()} to one-way transitions (\texttt{confirmed} $\rightarrow$ \texttt{completed}/\texttt{no\_show}/\texttt{cancelled}) and matched UI controls in \texttt{schedule.html} & Prevents double-booking via re-confirming cancelled bookings and ensures reviewed appointments stay \texttt{completed}. \\ \hline
-Queue ticket uniqueness & \texttt{SELECT ... FOR UPDATE} on the parent \texttt{queues} row before computing \texttt{MAX(ticket\_no) + 1}, backed by \texttt{UNIQUE (queue\_id, ticket\_no)} & Ticket numbers remain strictly unique per queue under concurrent joins (NFR-13). \\ \hline
+Queue ticket uniqueness under InnoDB \texttt{REPEATABLE READ} & \texttt{before\_request} (\texttt{load\_logged\_in\_user}) opened an implicit read snapshot before \texttt{join\_queue()}, causing stale \texttt{MAX(ticket\_no)} under concurrency. Fixed by calling \texttt{db.rollback()} right before locking the parent \texttt{queues} row with \texttt{SELECT ... FOR UPDATE}, backed by \texttt{UNIQUE (queue\_id, ticket\_no)} and \texttt{buffered=True} cursors. & Verified with 20 synchronized threads racing on a \texttt{max\_capacity=15} queue (264.0\,ms): exactly 15 joined with contiguous tickets 1--15, 5 rejected as full, 0 duplicate errors (NFR-13). \\ \hline
+Queue wait-time query latency (NFR-15) & Indexed correlated subqueries in Q-09 leveraging \texttt{uq\_queue\_entries\_ticket (queue\_id, ticket\_no)} without full-table scans & Verified with 100 waiting entries across 20 live Flask requests: avg 5.51\,ms, max 9.78\,ms (requirement: $<$ 1,000\,ms). \\ \hline
 Concurrent employee availability changes & Lock the employee row with \texttt{SELECT ... FOR UPDATE} before checking shift or leave changes. & Overlaps are rejected. Shift changes that would uncover an upcoming confirmed booking are blocked. \\ \hline
 pdfLaTeX / XeLaTeX font compatibility & \texttt{iftex} package with PDFLaTeX-safe fallback fonts (\texttt{lmodern}) and Unicode punctuation declarations & Report compiles cleanly on both Overleaf and local \texttt{pdflatex}. \\ \hline
 \end{longtable}
@@ -1243,7 +1502,7 @@ Hüseyin Teke, 150230089 & huseyinteeke & users, businesses, business\_hours, bu
 Efe Karan Hacımustafaoğlu, 150240313 & chiEFE06 & services, service\_categories, employee\_services / FR-08--14 & Service CRUD, categories, service reports, Q-03, Q-04 \\ \hline
 Daniel Ikeoluwa Akosile, 150220936 & itu-itis23-akosile22 & employees, employee\_schedules, employee\_time\_off / FR-15--21, NFR-07--09 & Employee management, shifts, time off, booking ratings, My Schedule, Q-05, Q-06, and staff seed data. \href{https://github.com/huseyinteeke/SmartQueueApointmentPlatform/pull/12}{PR \#12}. \\ \hline
 Yunus Kaan Öztürk, 150230107 & kaanyunus-ozturk & appointments, reviews / FR-22--28, NFR-10--12 & Faker seeding (\texttt{seed\_appointments}, \texttt{seed\_reviews}); raw SQL CRUD \& complex queries (Q-07, Q-08, Q-11); Flask \texttt{app/appointments.py} (13 routes) \& 7 templates with \texttt{FOR UPDATE} locking, session RBAC, business navigation links, BCNF analysis, and 26-case RBAC/CRUD verification \\ \hline
-Kerem Kavun, 150230014 & KeremKavun & queues, queue\_entries / FR-29--35 & Queue CRUD, join/leave, desk, stats, Q-09, Q-10 \\ \hline
+Kerem Kavun, 150230014 & KeremKavun & queues, queue\_entries / FR-29--35, NFR-13--15 & Faker queue seeding (\texttt{seed\_queues}: 600 queues, 8,991 entries); raw SQL CRUD (\texttt{queues.sql}, \texttt{queue\_entries.sql}) and complex queries (Q-09, Q-10); Flask \texttt{app/queues.py} (13 routes) \& 7 templates with session RBAC, guest privacy, 10s auto-refresh, \texttt{FOR UPDATE} MVCC concurrency fix, BCNF analysis, 6 live UI screenshots, 20-thread NFR-13 stress test, and 100-entry NFR-15 latency benchmark \\ \hline
 \end{longtable}
 
 % ─────────────────────────────────────────────────────────────
