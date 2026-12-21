@@ -38,6 +38,8 @@
                 <a class="btn btn-outline-info" href="{{ url_for('appointments.reports', business_id=b['business_id']) }}">Appointment Reports</a>
                 <a class="btn btn-outline-secondary" href="{{ url_for('services.manage_categories', business_id=b['business_id']) }}">Manage Categories</a>
                 <a class="btn btn-outline-info" href="{{ url_for('services.service_report', business_id=b['business_id']) }}">Service Report</a>
+                <a class="btn btn-outline-secondary" href="{{ url_for('queues.manage_queues', business_id=b['business_id']) }}">Manage Queues</a>
+                <a class="btn btn-outline-info" href="{{ url_for('queues.statistics', business_id=b['business_id']) }}">Queue Statistics</a>
                 <a class="btn btn-outline-secondary" href="{{ url_for('businesses.edit', business_id=b['business_id']) }}">Edit business</a>
                 {% endif %}
             </div>

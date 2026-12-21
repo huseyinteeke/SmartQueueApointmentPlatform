@@ -276,13 +276,18 @@ def join_queue(queue_id):
     customer_id = g.user["user_id"]
 
     db = get_db()
-    cursor = db.cursor(dictionary=True)
+    # Close the implicit read-only transaction opened by load_logged_in_user()
+    # so InnoDB takes a fresh snapshot only AFTER acquiring the queues FOR UPDATE lock.
+    db.rollback()
+    cursor = db.cursor(dictionary=True, buffered=True)
     try:
         # Lock the queue row so concurrent joins never collide on ticket_no or exceed max_capacity (NFR-13)
         cursor.execute(
-            "SELECT queue_id, business_id, status, max_capacity "
-            "FROM queues "
-            "WHERE queue_id = %s "
+            "SELECT q.queue_id, q.business_id, q.status, q.max_capacity, "
+            "       b.is_active AS business_active "
+            "FROM queues q "
+            "JOIN businesses b ON b.business_id = q.business_id "
+            "WHERE q.queue_id = %s "
             "FOR UPDATE",
             (queue_id,),
         )
@@ -290,6 +295,11 @@ def join_queue(queue_id):
         if q is None:
             db.rollback()
             abort(404)
+
+        if not q["business_active"]:
+            db.rollback()
+            flash("This business is currently inactive.", "warning")
+            return redirect(url_for("queues.index"))
 
         if q["status"] != "open":
             db.rollback()
@@ -610,7 +620,8 @@ def employee_desk(queue_id):
 def call_next(queue_id):
     """Employee calls the waiting entry with the lowest ticket_no (FR-33)."""
     db = get_db()
-    cursor = db.cursor(dictionary=True)
+    db.rollback()
+    cursor = db.cursor(dictionary=True, buffered=True)
     try:
         cursor.execute("SELECT queue_id, business_id FROM queues WHERE queue_id = %s", (queue_id,))
         q = cursor.fetchone()
