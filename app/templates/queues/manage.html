@@ -79,7 +79,7 @@
                     <form method="post" action="{{ url_for('queues.update_queue', queue_id=q['queue_id']) }}" class="d-flex gap-1 align-items-center">
                         <input type="hidden" name="action" value="edit">
                         <input type="hidden" name="status" value="{{ q['status'] }}">
-                        <input type="number" name="max_capacity" value="{{ q['max_capacity'] }}" min="1" class="form-control form-control-sm" style="width: 72px;" title="Max Capacity">
+                        <input type="number" name="max_capacity" value="{{ q['max_capacity'] }}" min="1" max="32767" class="form-control form-control-sm" style="width: 72px;" title="Max Capacity">
                         <input type="number" name="avg_service_min" value="{{ q['avg_service_min'] }}" min="1" class="form-control form-control-sm" style="width: 72px;" title="Avg Service Min">
                         <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
                     </form>

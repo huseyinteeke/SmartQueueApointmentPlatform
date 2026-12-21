@@ -71,9 +71,18 @@
   }{}%
 }
 
+% Keep service-evidence/ beside this file when compiling the report.
+\newcommand{\serviceevidence}[3]{%
+  \IfFileExists{service-evidence/#1.png}{%
+    \par\noindent\begin{minipage}{\linewidth}\centering
+    \includegraphics[width=.95\linewidth,height=.38\textheight,keepaspectratio]{service-evidence/#1.png}\par
+    \vspace{3pt}{\small\textbf{Service evidence #2.} #3}\par
+    \end{minipage}\par\medskip
+  }{}%
+}
+
 \definecolor{titleblue}{HTML}{1F3864}
 \definecolor{headblue}{HTML}{2E5597}
-\definecolor{guidegray}{HTML}{808080}
 \definecolor{headgray}{HTML}{DCE6F2}
 \definecolor{codebg}{HTML}{F5F5F5}
 
@@ -113,9 +122,6 @@
 \vspace{4pt}
 Milestone 4 · Fall 2026
 
-Submission: Upload the final report to Ninova by 23:59 on December 22, 2026. Only the team leader submits.
-
-\textit{\color{guidegray}Instructions: Replace gray italic guidance and examples with your own content. Add rows and pages as necessary. Sections 2--6 correspond directly to the Milestone 4 Report rubric. Complete all sections, including those without separate grading points. Document the final implemented system. Include all relevant technical details, actual SQL queries, code snippets, readable screenshots and outputs in the corresponding sections. Label and explain evidence and identify relevant source files.}
 
 % ─────────────────────────────────────────────────────────────
 \section*{1. Team and Project Information}
@@ -142,8 +148,6 @@ Relational DBMS & MySQL 8.0.46 (InnoDB engine, utf8mb4 character set) \\ \hline
 
 \needspace{4\baselineskip}\subsection*{2.1 Project Overview}
 
-\textit{\color{guidegray}Describe the project purpose, scope, target users, user roles and main implemented features. Summarize fulfillment of functional and non-functional requirements and identify any incomplete features honestly.}
-
 BeeBooking is a web-based Smart Queue \& Appointment Platform that enables businesses to manage their services, employees, appointments, and walk-in queues through a unified interface. Customers can search for businesses, book appointments, join queues, and leave reviews. Business owners can configure services, manage staff schedules, and monitor performance. Administrators oversee the platform via a dedicated panel.
 
 \textbf{Target users and roles:}
@@ -155,18 +159,37 @@ BeeBooking is a web-based Smart Queue \& Appointment Platform that enables busin
   \item \textbf{Admin} --- platform-wide statistics, owner verification, account activation, role management, and oversight across businesses
 \end{itemize}
 
-\textbf{Fulfilled functional requirements (FR-01 to FR-35):} All 35 FRs defined in Milestone 1 are implemented. Authentication (FR-01/02), business management (FR-03--07), service catalog (FR-08--14), employee management (FR-15--21), appointments and reviews (FR-22--28), and queue management (FR-29--35) are all operational.
+\textbf{Functional requirements (FR-01 to FR-35):} All 35 functional requirements of Milestone 1 are implemented in Flask and work on the MySQL database.
 
-\textbf{Incomplete / limited features:}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.13\linewidth}|>{\raggedright\arraybackslash}p{0.79\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{FR IDs} & \textbf{Implemented features} \\ \hline
+\endhead
+FR-01--07 & Registration, login with role-based home page, profile and password change, account deletion by anonymization, business CRUD with opening hours, search by name, city and category, top-rated list, admin panel for users, owners, roles and businesses \\ \hline
+FR-08--14 & Service and category CRUD, activation, employee--service assignment, filtering and sorting, service detail page, revenue and idle-service report \\ \hline
+FR-15--21 & Employee creation, title change, deactivation, reactivation and removal, weekly shifts, time off with a note, ratings, My Schedule, performance report \\ \hline
+FR-22--28 & Slot search and booking, reschedule, cancel, status updates, daily and weekly schedule, appointment history with date, status and business filters, reviews and owner replies, reports \\ \hline
+FR-29--35 & Daily queues, joining with a ticket, position and waiting time, leaving, employee desk, public display, queue statistics \\ \hline
+\end{longtable}
+
+\textbf{Non-functional requirements (NFR-01 to NFR-15):}
 \begin{itemize}[noitemsep]
-  \item Flash messages for failed login attempts are present in the template but not visually prominent on some browsers due to a CSS specificity issue with Bootstrap alerts. The validation logic and error state are correct; only the display is affected.
-  \item The admin owner-verification flow (FR-07) allows an admin to toggle \texttt{is\_verified} but does not send an e-mail notification to the owner. All data operations are correct.
-  \item The business search page (\texttt{/businesses/}) uses exact-match filtering (\texttt{city = \%s AND category = \%s}); full-text or partial-name search was not implemented within the project scope.
+  \item \textbf{Security and privacy (NFR-01--03):} salted password hashes, role decorators, ownership checks, parameterized SQL only, customer names hidden on the public queue display (Section 5.5).
+  \item \textbf{Performance (NFR-04, NFR-15):} listing and report pages answer in under 0.2~s on the seeded data; the measurements are in Section 5.4. The queue position query is measured under Q-09.
+  \item \textbf{Maintainability (NFR-05):} one module per feature area, developed on branches and merged by pull requests.
+  \item \textbf{Compatibility (NFR-06):} responsive Bootstrap layout, shown at 360~px width in Section 5.4.
+  \item \textbf{Usability and correctness (NFR-07--09):} booking in four steps, validated shifts, an error message for invalid input and a confirmation before every delete.
+  \item \textbf{Reliability and traceability (NFR-10--14):} no double booking, no booking in the past, appointments are never deleted, unique ticket numbers, queue pages refresh every 10 seconds.
+\end{itemize}
+
+\textbf{Known limitations:}
+\begin{itemize}[noitemsep]
+  \item The application sends no e-mails, so owners see their verification status only on their profile page, and a forgotten password cannot be reset by e-mail.
+  \item Queue pages update by polling every 10 seconds, not by push messages.
+  \item The project runs on the Flask development server and was not deployed to a public host.
 \end{itemize}
 
 \needspace{4\baselineskip}\subsection*{2.2 Conceptual ER Diagram (Chen/EER Notation)}
-
-\textit{\color{guidegray}Provide the complete conceptual ER diagram using Chen/EER notation. The Conceptual ER Diagram is mandatory for all groups.}
 
 The diagrams below use Chen/EER notation and were exported from \texttt{docs/milestone2/BeeBooking\_ER.drawio}. The schema has not changed structurally since Milestone 2; the final implemented tables match the diagram entities one-to-one.
 
@@ -193,8 +216,6 @@ The diagrams below use Chen/EER notation and were exported from \texttt{docs/mil
 \clearpage
 \needspace{4\baselineskip}\subsection*{2.3 Relational Database Diagram (Crow's Foot Notation) -- Optional}
 
-\textit{\color{guidegray}If you have prepared a relational database diagram using Crow's Foot notation, include it here. This is optional and cannot replace Section 2.2.}
-
 \par\noindent\begin{minipage}{\linewidth}\centering
 \includegraphics[width=\linewidth,height=.80\textheight,keepaspectratio]{../milestone2/relational_schema.png}\par
 \vspace{3pt}{\small\textbf{Figure 5.} Crow's Foot relational schema --- all 14 tables with PKs, FKs and cardinalities.}\par
@@ -202,15 +223,13 @@ The diagrams below use Chen/EER notation and were exported from \texttt{docs/mil
 
 \needspace{4\baselineskip}\subsection*{2.4 ER-to-Relational Mapping and Final Schema}
 
-\textit{\color{guidegray}Explain how all entities and relationships map to relational tables. Provide the complete final relational schema with columns, data types, PKs, FKs and constraints. Include at least 10 meaningful related tables.}
-
 The BeeBooking database contains 14 tables implemented in \texttt{sql/schema.sql}. Key mapping decisions:
 
 \begin{longtable}{|>{\raggedright\arraybackslash}p{0.30\linewidth}|>{\raggedright\arraybackslash}p{0.25\linewidth}|>{\raggedright\arraybackslash}p{0.35\linewidth}|}
 \hline
 \rowcolor{headgray}\textbf{ER component} & \textbf{Resulting table(s)} & \textbf{Mapping explanation} \\ \hline
 \endhead
-User (ISA: Customer, Owner, Employee, Admin) & \texttt{users} & Supertype table; \texttt{role} enum discriminates subtypes. Only owners and employees have subtype profile tables. \\ \hline
+User (ISA: Customer, Business Owner, Employee) & \texttt{users} & Supertype table; the \texttt{role} enum tells the subtypes apart. Owners and employees have a subtype table. Customer has no extra attributes, so it needs no table. An administrator is a user with the role \texttt{admin}, not a subtype. \\ \hline
 BusinessOwner (ISA subtype of User) & \texttt{business\_owners} & 1:1 subtype table via \texttt{NOT NULL UNIQUE} FK \texttt{user\_id} (\texttt{ON DELETE RESTRICT}). \\ \hline
 Business & \texttt{businesses} & 1:N with \texttt{business\_owners} via \texttt{owner\_id} FK (\texttt{ON DELETE RESTRICT}). \\ \hline
 BusinessHours (weak entity of Business) & \texttt{business\_hours} & Seven rows per business (0--6); composite \texttt{UNIQUE (business\_id, day\_of\_week)}, \texttt{ON DELETE CASCADE}. \\ \hline
@@ -226,8 +245,120 @@ Queue & \texttt{queues} & Linked to a business (\texttt{ON DELETE CASCADE}) and 
 QueueEntry (weak entity of Queue) & \texttt{queue\_entries} & Walk-in tickets with composite \texttt{UNIQUE (queue\_id, ticket\_no)}; sequential \texttt{ticket\_no} assigned atomically via \texttt{SELECT ... FOR UPDATE}. \\ \hline
 \end{longtable}
 
-\textbf{[Insert final relational schema SQL DDL and database structure evidence here]} \\
-\textit{\color{guidegray}(Reference: \texttt{sql/schema.sql})}
+The complete final schema follows. All definitions are taken from \path{sql/schema.sql} without changes. The structure evidence is the row count of all 14 tables in Section 6.2.
+
+\paragraph{User and business tables (Hüseyin Teke).}
+\texttt{business\_owners} extends \texttt{users} 1:1 through the unique \texttt{user\_id}. \texttt{business\_hours} is a weak entity of \texttt{businesses} with one row per weekday, and its \texttt{CHECK} constraint accepts empty times only on closed days.
+
+\begin{lstlisting}[language=SQL]
+CREATE TABLE users (
+    user_id        INT          NOT NULL AUTO_INCREMENT,
+    full_name      VARCHAR(100) NOT NULL,
+    email          VARCHAR(120) NOT NULL,
+    password_hash  VARCHAR(255) NOT NULL,
+    phone          VARCHAR(20)  NULL,
+    role           ENUM('admin', 'owner', 'employee', 'customer') NOT NULL DEFAULT 'customer',
+    is_active      BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id),
+    UNIQUE KEY uq_users_email (email)
+) ENGINE = InnoDB;
+
+CREATE TABLE business_owners (
+    owner_id       INT          NOT NULL AUTO_INCREMENT,
+    user_id        INT          NOT NULL,
+    company_title  VARCHAR(150) NULL,
+    tax_number     VARCHAR(20)  NULL,
+    is_verified    BOOLEAN      NOT NULL DEFAULT FALSE,
+    verified_at    DATETIME     NULL,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (owner_id),
+    UNIQUE KEY uq_business_owners_user (user_id),
+    UNIQUE KEY uq_business_owners_tax (tax_number),
+    CONSTRAINT fk_business_owners_user FOREIGN KEY (user_id)
+        REFERENCES users (user_id) ON DELETE RESTRICT
+) ENGINE = InnoDB;
+
+CREATE TABLE businesses (
+    business_id    INT          NOT NULL AUTO_INCREMENT,
+    owner_id       INT          NOT NULL,
+    name           VARCHAR(120) NOT NULL,
+    category       ENUM('hair_salon', 'barber', 'beauty_center', 'repair_shop', 'service_center', 'other') NOT NULL,
+    city           VARCHAR(60)  NOT NULL,
+    address        VARCHAR(255) NOT NULL,
+    phone          VARCHAR(20)  NULL,
+    description    TEXT         NULL,
+    is_active      BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (business_id),
+    KEY idx_businesses_city (city),
+    CONSTRAINT fk_businesses_owner FOREIGN KEY (owner_id)
+        REFERENCES business_owners (owner_id) ON DELETE RESTRICT
+) ENGINE = InnoDB;
+
+CREATE TABLE business_hours (
+    business_hours_id INT     NOT NULL AUTO_INCREMENT,
+    business_id       INT     NOT NULL,
+    day_of_week       TINYINT NOT NULL,
+    open_time         TIME    NULL,
+    close_time        TIME    NULL,
+    is_closed         BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (business_hours_id),
+    UNIQUE KEY uq_business_hours_day (business_id, day_of_week),
+    CONSTRAINT chk_business_hours_day CHECK (day_of_week BETWEEN 0 AND 6),
+    CONSTRAINT chk_business_hours_times CHECK (
+        is_closed = TRUE OR (open_time IS NOT NULL AND close_time IS NOT NULL AND close_time > open_time)),
+    CONSTRAINT fk_business_hours_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+\end{lstlisting}
+
+\paragraph{Service tables (Efe Karan Hacımustafaoğlu).}
+Category and service names are unique inside a business. Deleting a category keeps its services (\texttt{ON DELETE SET NULL}). \texttt{employee\_services} is the only junction table; its composite primary key prevents duplicate assignments.
+
+\begin{lstlisting}[language=SQL]
+CREATE TABLE service_categories (
+    category_id    INT          NOT NULL AUTO_INCREMENT,
+    business_id    INT          NOT NULL,
+    name           VARCHAR(60)  NOT NULL,
+    description    VARCHAR(255) NULL,
+    PRIMARY KEY (category_id),
+    UNIQUE KEY uq_service_categories_name (business_id, name),
+    CONSTRAINT fk_service_categories_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+CREATE TABLE services (
+    service_id     INT           NOT NULL AUTO_INCREMENT,
+    business_id    INT           NOT NULL,
+    category_id    INT           NULL,
+    name           VARCHAR(100)  NOT NULL,
+    description    TEXT          NULL,
+    duration_min   SMALLINT      NOT NULL,
+    price          DECIMAL(10,2) NOT NULL,
+    is_active      BOOLEAN       NOT NULL DEFAULT TRUE,
+    created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (service_id),
+    UNIQUE KEY uq_services_name (business_id, name),
+    CONSTRAINT chk_services_duration CHECK (duration_min > 0),
+    CONSTRAINT chk_services_price CHECK (price >= 0),
+    CONSTRAINT fk_services_business FOREIGN KEY (business_id)
+        REFERENCES businesses (business_id) ON DELETE CASCADE,
+    CONSTRAINT fk_services_category FOREIGN KEY (category_id)
+        REFERENCES service_categories (category_id) ON DELETE SET NULL
+) ENGINE = InnoDB;
+
+CREATE TABLE employee_services (
+    employee_id    INT      NOT NULL,
+    service_id     INT      NOT NULL,
+    assigned_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (employee_id, service_id),
+    CONSTRAINT fk_employee_services_employee FOREIGN KEY (employee_id)
+        REFERENCES employees (employee_id) ON DELETE CASCADE,
+    CONSTRAINT fk_employee_services_service FOREIGN KEY (service_id)
+        REFERENCES services (service_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+\end{lstlisting}
 
 \paragraph{Employee tables.}
 The definitions below are from \path{sql/schema.sql}. Foreign keys link employee
@@ -278,6 +409,52 @@ CREATE TABLE employee_time_off (
     CONSTRAINT chk_employee_time_off_dates CHECK (end_date >= start_date),
     CONSTRAINT fk_employee_time_off_employee FOREIGN KEY (employee_id)
         REFERENCES employees (employee_id) ON DELETE CASCADE
+) ENGINE = InnoDB;
+\end{lstlisting}
+
+\paragraph{Appointment and review tables (Yunus Kaan Öztürk).}
+Customer, employee and service references use \texttt{ON DELETE RESTRICT}, so history is never lost. The unique \texttt{appointment\_id} in \texttt{reviews} allows at most one review per appointment.
+
+\begin{lstlisting}[language=SQL]
+CREATE TABLE appointments (
+    appointment_id   INT           NOT NULL AUTO_INCREMENT,
+    customer_id      INT           NOT NULL,
+    employee_id      INT           NOT NULL,
+    service_id       INT           NOT NULL,
+    appointment_date DATE          NOT NULL,
+    start_time       TIME          NOT NULL,
+    end_time         TIME          NOT NULL,
+    booked_price     DECIMAL(10,2) NOT NULL,
+    status           ENUM('confirmed', 'completed', 'no_show', 'cancelled') NOT NULL DEFAULT 'confirmed',
+    created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (appointment_id),
+    KEY idx_appointments_customer_date (customer_id, appointment_date),
+    KEY idx_appointments_employee_date (employee_id, appointment_date),
+    CONSTRAINT chk_appointments_times CHECK (end_time > start_time),
+    CONSTRAINT chk_appointments_price CHECK (booked_price >= 0),
+    CONSTRAINT fk_appointments_customer FOREIGN KEY (customer_id)
+        REFERENCES users (user_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_appointments_employee FOREIGN KEY (employee_id)
+        REFERENCES employees (employee_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_appointments_service FOREIGN KEY (service_id)
+        REFERENCES services (service_id) ON DELETE RESTRICT
+) ENGINE = InnoDB;
+
+CREATE TABLE reviews (
+    review_id      INT              NOT NULL AUTO_INCREMENT,
+    appointment_id INT              NOT NULL,
+    rating         TINYINT UNSIGNED NOT NULL,
+    comment        TEXT             NULL,
+    owner_reply    TEXT             NULL,
+    replied_at     DATETIME         NULL,
+    created_at     DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (review_id),
+    UNIQUE KEY uq_reviews_appointment (appointment_id),
+    CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5),
+    CONSTRAINT fk_reviews_appointment FOREIGN KEY (appointment_id)
+        REFERENCES appointments (appointment_id) ON DELETE RESTRICT
 ) ENGINE = InnoDB;
 \end{lstlisting}
 
@@ -343,16 +520,18 @@ Booking and employee schedule & Service-detail ratings and standalone schedule S
 Employee reports & Standalone Q-06. Q-05 and its report page were pending. & One owner-only page runs both queries for the selected business and dates. & Compare appointment outcomes and ratings over the same period. \\ \hline
 Appointments \& Reviews auth/RBAC (\texttt{app/appointments.py}) & Demo customer/owner dropdown selectors in M3 views & Session-based \texttt{g.user}, \texttt{@login\_required}, \texttt{@roles\_required}, and per-role ownership/IDOR checks (customer, owner, employee, admin) & Fulfill NFR-01, NFR-03, and FR-24 security requirements for Milestone 4. \\ \hline
 Q-07 active filter \& business page links & Q-07 checked employee/service active flags only; appointment/review routes lacked links on business detail page & Added \texttt{b.is\_active = TRUE} in Q-07 and booking checks; added Book, Reviews, Schedule, and Reports links to \texttt{businesses/detail.html} & Block bookings on deactivated businesses and streamline end-to-end navigation. \\ \hline
-Service reports (\texttt{app/services.py}) & Q-03, Q-04 were standalone SQL scripts & Integrated into Flask owner dashboard (\texttt{GET /services/\{id\}/report}); real revenue and unbooked-service data rendered via Jinja2 & Owners needed live data, not offline queries \\ \hline
-Queue management (\texttt{app/queues.py}) & Pre-auth demo selectors in M3 draft & Full session RBAC (\texttt{@login\_required}, \texttt{@roles\_required}), guest privacy (NFR-03), \texttt{/queues/my-tickets}, active-business join guard, \texttt{buffered=True} cursors, \texttt{db.rollback()} MVCC snapshot fix before \texttt{FOR UPDATE}, owner links on \texttt{businesses/detail.html}, and NFR-13/NFR-15 benchmarks & Complete FR-29--35, NFR-01/03/13--15 security, concurrency, and usability requirements for Milestone 4. \\ \hline
+Service reports (\texttt{app/services.py}) & Q-03, Q-04 were standalone SQL scripts & Integrated into Flask owner dashboard (GET \path{/businesses/<id>/services/report}); real revenue and unbooked-service data rendered via Jinja2 & Owners needed live data, not offline queries \\ \hline
+Queue management (\texttt{app/queues.py}) & Pre-auth demo selectors in M3 draft & Full session RBAC (\texttt{@login\_required}, \texttt{@roles\_required}), guest privacy (NFR-03), \path{/queues/my-tickets}, active-business join guard, \texttt{buffered=True} cursors, \texttt{db.rollback()} MVCC snapshot fix before \texttt{FOR UPDATE}, owner links on \texttt{businesses/detail.html}, and NFR-13/NFR-15 benchmarks & Complete FR-29--35, NFR-01/03/13--15 security, concurrency, and usability requirements for Milestone 4. \\ \hline
+Accounts and admin panel (\path{app/auth.py}, \path{app/users.py}, \path{app/admin.py}) & Every role landed on the same page after login; no password change; users filtered by role only & Role-based home pages, password change, owner profile edit, user search, business list with activation, checked role changes & Complete FR-02, FR-03, FR-04 and FR-07. \\ \hline
+Business search and page (\path{app/businesses.py}) & Filters for city and category & Search by name; average rating and service list on the business page; Q-01 requires at least 5 reviews & Complete FR-06 and match the Milestone 2 definition of Q-01. \\ \hline
+Consistency checks & Hours, employees and accounts could change while bookings depended on them & Changes that would leave a confirmed appointment or a shift without support are rejected & Follow the integrity rules of Milestone 2. \\ \hline
+Schedule and history filters (\path{app/appointments.py}) & One date for the schedule; status and business for the history & Daily or weekly schedule; date range for the history & Complete FR-25 and FR-26. \\ \hline
 \end{longtable}
 
 % ─────────────────────────────────────────────────────────────
 \section*{3. Normalization Documentation [3 Points]}
 
 \needspace{4\baselineskip}\subsection*{3.1 Functional Dependencies and Keys}
-
-\textit{\color{guidegray}For every final relation, identify its attributes, candidate keys (and prime attributes where relevant), and relevant non-trivial functional dependencies based on business rules.}
 
 \begin{longtable}{|>{\raggedright\arraybackslash}p{0.20\linewidth}|>{\raggedright\arraybackslash}p{0.24\linewidth}|>{\raggedright\arraybackslash}p{0.46\linewidth}|}
 \hline
@@ -376,8 +555,6 @@ Queue management (\texttt{app/queues.py}) & Pre-auth demo selectors in M3 draft 
 
 \needspace{4\baselineskip}\subsection*{3.2 Normal Form Analysis}
 
-\textit{\color{guidegray}Demonstrate that each final relation satisfies at least 3NF (or BCNF).}
-
 \begin{longtable}{|>{\raggedright\arraybackslash}p{0.24\linewidth}|>{\raggedright\arraybackslash}p{0.14\linewidth}|>{\raggedright\arraybackslash}p{0.52\linewidth}|}
 \hline
 \rowcolor{headgray}\textbf{Relation} & \textbf{Normal form} & \textbf{Justification} \\ \hline
@@ -389,12 +566,16 @@ Queue management (\texttt{app/queues.py}) & Pre-auth demo selectors in M3 draft 
 \texttt{reviews} & BCNF & All attributes are atomic (1NF); both candidate keys (\texttt{review\_id} and \texttt{NOT NULL UNIQUE} \texttt{appointment\_id}) are single-column (2NF); every non-trivial determinant is a candidate key (3NF and BCNF). Since each review admits at most one owner reply (0..1), \texttt{owner\_reply} and \texttt{replied\_at} depend directly on the candidate keys. \\ \hline
 \texttt{queues} & BCNF & All attributes are atomic (1NF); the sole candidate key \texttt{queue\_id} is single-column (2NF); no non-key attribute determines another (3NF and BCNF). \texttt{avg\_service\_min} is a per-queue owner setting (and \texttt{service\_id} may be \texttt{NULL}), so \texttt{service\_id} $\rightarrow$ \texttt{avg\_service\_min} does not hold. \\ \hline
 \texttt{queue\_entries} & BCNF & All attributes are atomic (1NF); every non-key attribute (\texttt{customer\_id}, \texttt{status}, timestamps, \texttt{served\_by}) depends on the full composite candidate key \texttt{(queue\_id, ticket\_no)} as well as the surrogate key \texttt{entry\_id} (2NF); every non-trivial determinant is a candidate key (3NF and BCNF). Derived values (position, wait time) are computed via Q-09 instead of stored. \\ \hline
-\textit{\color{guidegray}[Remaining 7 relations]} & \textit{\color{guidegray}[3NF/BCNF]} & \textit{\color{guidegray}[Justification]} \\ \hline
+\texttt{users} & BCNF & Every attribute is atomic (1NF). Both candidate keys, \texttt{user\_id} and \texttt{email}, are single columns (2NF). No other attribute determines anything: two users can share a name, phone or role (3NF and BCNF). \\ \hline
+\texttt{business\_owners} & BCNF & \texttt{owner\_id} and \texttt{user\_id} are single-column keys (2NF). Company title, tax number and verification describe the owner only. \texttt{is\_verified} does not determine \texttt{verified\_at}, because owners are verified at different times. A non-null \texttt{tax\_number} is unique, so it identifies one owner and causes no redundancy. \\ \hline
+\texttt{businesses} & BCNF & The only key is \texttt{business\_id}. Owners may have several businesses, names may repeat, and an address does not identify a business, so no other determinant exists. \\ \hline
+\texttt{business\_hours} & BCNF & Opening and closing times depend on the whole key (\texttt{business\_id}, \texttt{day\_of\_week}) and not on the business or the day alone (2NF). The surrogate \texttt{business\_hours\_id} is also a key. \\ \hline
+\texttt{service\_categories} & BCNF & \texttt{description} depends on \texttt{category\_id} or on the whole key (\texttt{business\_id}, \texttt{name}). The same category name can have another description in another business. \\ \hline
+\texttt{services} & BCNF & Category, description, duration, price and status depend on \texttt{service\_id} or on the whole key (\texttt{business\_id}, \texttt{name}). Services of one category have different prices and durations, so \texttt{category\_id} is not a determinant. \\ \hline
+\texttt{employee\_services} & BCNF & The key is the pair (\texttt{employee\_id}, \texttt{service\_id}). The only other attribute, \texttt{assigned\_at}, depends on the pair and not on one part of it. \\ \hline
 \end{longtable}
 
 \needspace{4\baselineskip}\subsection*{3.3 Normalization Process}
-
-\textit{\color{guidegray}For relations requiring decomposition, show the original schema, problematic dependencies, decomposition steps and final relations. If no decomposition was needed, explain why.}
 
 \paragraph{Users, businesses, business\_hours and business\_owners (Hüseyin Teke).}
 \texttt{users} has two candidate keys: \texttt{user\_id} (surrogate PK) and \texttt{email} (unique alternate key). All non-key attributes (full\_name, password\_hash, phone, role, is\_active, created\_at) depend on each candidate key in full, so there are no partial or transitive dependencies. \texttt{users} is in BCNF.
@@ -419,14 +600,26 @@ No decomposition was required for \texttt{appointments} or \texttt{reviews} beca
 \paragraph{Queues and queue entries (Kerem Kavun).}
 No decomposition was required for \texttt{queues} or \texttt{queue\_entries} because both relations satisfy BCNF directly from the ER-to-relational mapping. Keeping \texttt{queue\_entries} as a separate weak-entity relation prevents repeating business, date, capacity, and status fields for every waiting customer. Storing \texttt{avg\_service\_min} on \texttt{queues} is not a transitive dependency on \texttt{service\_id}: general queues have \texttt{service\_id = NULL}, and even for service-specific queues the business owner can configure a custom daily \texttt{avg\_service\_min} independently of \texttt{services.duration\_min}. Likewise, derived values such as queue position, people ahead, estimated wait time, and busiest hours are never stored as columns; they are computed dynamically by Q-09 and Q-10 so no update anomalies can arise.
 
-\textit{\color{guidegray}[Insert remaining team tables' normalization explanation here.]}
+\paragraph{Service categories, services and employee services (Efe Karan Hacımustafaoğlu).}
+A single service table with the category name, category description and the employees of each service would not be normalized:
+
+\begin{center}
+\texttt{service\_raw}(\underline{service\_id}, \underline{employee\_id}, business\_id, service\_name, duration\_min, price, category\_name, category\_description, assigned\_at)
+\end{center}
+
+\begin{enumerate}[noitemsep]
+  \item \textbf{2NF:} \texttt{service\_id} $\rightarrow$ business\_id, service\_name, duration\_min, price, category\_name is a partial dependency on the key (service\_id, employee\_id). Service data moves to \texttt{services}, and the pair with \texttt{assigned\_at} stays in \texttt{employee\_services}.
+  \item \textbf{3NF:} in \texttt{services}, service\_id $\rightarrow$ (business\_id, category\_name) $\rightarrow$ category\_description is a transitive dependency. Categories move to \texttt{service\_categories}, and \texttt{services} keeps the foreign key \texttt{category\_id}.
+\end{enumerate}
+
+The decomposition is lossless, because each step joins on a key of one of the new tables. The three final relations are in BCNF. In the project they came directly from the ER diagram, so this decomposition was not needed after the implementation.
+
+\texttt{services} and \texttt{service\_categories} both store \texttt{business\_id}. This is not a violation: \texttt{category\_id} can be \texttt{NULL}, so the business of a service cannot always be found through its category. The application checks that a selected category belongs to the same business.
 
 % ─────────────────────────────────────────────────────────────
 \section*{4. SQL Queries and CRUD Documentation [3 Points]}
 
 \needspace{4\baselineskip}\subsection*{4.1 CRUD Operations}
-
-\textit{\color{guidegray}Document the implemented Create, Read, Update and Delete operations covering the main entities and functional requirements.}
 
 \begingroup
 \small
@@ -436,18 +629,30 @@ No decomposition was required for \texttt{queues} or \texttt{queue\_entries} bec
 \rowcolor{headgray}\textbf{Operation / FR ID} & \textbf{C/R/U/D} & \textbf{Role / route} & \textbf{Tables} & \textbf{Member} \\ \hline
 \endhead
 Register user / FR-01 & C & Guest / POST \path{/auth/register} & users, business\_owners & Hüseyin Teke \\ \hline
-Login / FR-02 & R & Guest / POST \path{/auth/login} & users & Hüseyin Teke \\ \hline
+Login / FR-02 & R & Guest / POST \path{/auth/login} & users, employees & Hüseyin Teke \\ \hline
+View profile / FR-03 & R & User, Admin / GET \path{/users/<id>} & users, business\_owners, employees, businesses, services & Hüseyin Teke \\ \hline
+Edit profile / FR-03, FR-04 & U & User, Admin / POST \path{/users/<id>/edit} & users, business\_owners & Hüseyin Teke \\ \hline
+Change password / FR-03 & U & User / POST \path{/users/<id>/password} & users & Hüseyin Teke \\ \hline
+Delete account (soft) / FR-03 & U & User, Admin / POST \path{/users/<id>/delete} & users, employees & Hüseyin Teke \\ \hline
 Create business / FR-04 & C & Owner, Admin / POST \path{/businesses/create} & businesses, business\_hours & Hüseyin Teke \\ \hline
+Search and view business / FR-06 & R & All / GET \path{/businesses/} \newline GET \path{/businesses/<id>} & businesses, business\_hours, services, reviews & Hüseyin Teke \\ \hline
 Edit business / FR-04, FR-05 & U & Owner, Admin / POST \path{/businesses/<id>/edit} & businesses, business\_hours & Hüseyin Teke \\ \hline
 Delete business / FR-04 & D & Owner, Admin / POST \path{/businesses/<id>/delete} & businesses & Hüseyin Teke \\ \hline
-Create service / FR-08 & C & Owner / POST \path{/services/create} & services & Efe Karan \\ \hline
-Edit service / FR-08 & U & Owner / POST \path{/services/<id>/edit} & services & Efe Karan \\ \hline
-Delete service / FR-10 & D & Owner / POST \path{/services/<id>/delete} & services & Efe Karan \\ \hline
-Assign employee to service / FR-11 & C & Owner & employee\_services & Efe Karan \\ \hline
+Search users, owners, businesses / FR-07 & R & Admin / GET \path{/users/} \newline GET \path{/admin/owners} \newline GET \path{/admin/businesses} & users, business\_owners, businesses & Hüseyin Teke \\ \hline
+Verify owner, (de)activate account or business, change role / FR-07 & U & Admin / POST \path{/admin/owners/<id>/verify} \newline POST \path{/admin/users/<id>/active} \newline POST \path{/admin/users/<id>/role} \newline POST \path{/admin/businesses/<id>/active} & business\_owners, users, employees, businesses & Hüseyin Teke \\ \hline
+Create service / FR-08 & C & Owner, Admin / POST \path{/businesses/<id>/services/create} & services & Efe Karan \\ \hline
+List and view services / FR-12, FR-13 & R & All / GET \path{/businesses/<id>/services} \newline GET \path{/services/<id>} & services, service\_categories, employee\_services, reviews & Efe Karan \\ \hline
+Edit service / FR-08 & U & Owner, Admin / POST \path{/services/<id>/edit} & services & Efe Karan \\ \hline
+Activate or deactivate service / FR-10 & U & Owner, Admin / POST \path{/services/<id>/toggle} & services & Efe Karan \\ \hline
+Delete service / FR-08 & D & Owner, Admin / POST \path{/services/<id>/delete} & services, appointments & Efe Karan \\ \hline
+Create, list, edit, delete category / FR-09 & C, R, U, D & Owner, Admin \newline \path{/businesses/<id>/categories} \newline POST \path{/categories/<id>/edit} \newline POST \path{/categories/<id>/delete} & service\_categories, services & Efe Karan \\ \hline
+Assign employee to service / FR-11 & C & Owner, Admin / POST \path{/services/<id>/employees/assign} & employee\_services & Efe Karan \\ \hline
+Remove assignment / FR-11 & D & Owner, Admin / POST \path{/services/<id>/employees/<eid>/remove} & employee\_services & Efe Karan \\ \hline
 Create employee / FR-15 & C & Owner / POST \path{/businesses/<id>/employees/create} & users, employees & Daniel Akosile \\ \hline
 List employees / FR-15--16 & R & Owner / GET \path{/businesses/<id>/employees} & employees, users & Daniel Akosile \\ \hline
 Edit job title / FR-16 & U & Owner / POST \path{/employees/<id>/edit-title} & employees & Daniel Akosile \\ \hline
-Deactivate employee / FR-16 & U & Owner / POST \path{/employees/<id>/deactivate} & employees & Daniel Akosile \\ \hline
+Deactivate, reactivate employee / FR-16 & U & Owner / POST \path{/employees/<id>/deactivate} \newline POST \path{/employees/<id>/reactivate} & employees & Daniel Akosile \\ \hline
+Remove employee / FR-16 & D & Owner / POST \path{/employees/<id>/delete} & employees, users & Daniel Akosile \\ \hline
 List or add shifts / FR-17 & R/C & Owner / GET, POST \path{/employees/<id>/schedule} & \texttt{employee\_schedules} & Daniel Akosile \\ \hline
 Edit shift / FR-17 & U & Owner / POST \path{/employees/schedules/<id>/edit} & \texttt{employee\_schedules} & Daniel Akosile \\ \hline
 Remove shift / FR-17 & D & Owner / POST \path{/employees/schedules/<id>/delete} & \texttt{employee\_schedules} & Daniel Akosile \\ \hline
@@ -473,8 +678,6 @@ Queue statistics / FR-35 & R & Owner, Admin / GET \path{/businesses/<id>/queues/
 
 \needspace{4\baselineskip}\subsection*{4.2 CRUD Implementation and Evidence}
 
-\textit{\color{guidegray}For each documented operation, provide the actual raw SQL, relevant Flask code or source references, input and expected result, and labeled screenshots.}
-
 Employee evidence was captured from the Flask application using a small, synthetic
 dataset loaded into a separate MySQL schema for repeatable checks.
 
@@ -488,6 +691,11 @@ employee active flag and preserves the employee row and appointment history.
 The owner test created Ece Demir as Assistant, changed the title to Senior Assistant,
 and deactivated the employee. The directory displayed the updated title and status.
 
+Deactivation is refused while the employee has upcoming confirmed appointments. Inactive
+employees cannot log in and can be reactivated. An employee without any appointment can
+be removed; the shifts, leave and assignments are deleted by \texttt{ON DELETE CASCADE}
+and the login account is closed in the same transaction.
+
 \begin{lstlisting}[language=SQL]
 INSERT INTO users (full_name, email, password_hash, phone, role)
 VALUES (%s, %s, %s, %s, 'employee');
@@ -500,9 +708,20 @@ FROM employees e JOIN users u ON u.user_id = e.user_id
 WHERE e.business_id = %s ORDER BY u.full_name;
 
 UPDATE employees SET job_title = %s WHERE employee_id = %s;
+-- deactivate: lock the employee, then check for upcoming confirmed appointments
+SELECT employee_id FROM employees WHERE employee_id = %s FOR UPDATE;
+SELECT 1 FROM appointments WHERE employee_id = %s AND status = 'confirmed'
+  AND appointment_date >= CURRENT_DATE
+  AND TIMESTAMP(appointment_date, end_time) > CURRENT_TIMESTAMP LIMIT 1 FOR UPDATE;
 UPDATE employees SET is_active = FALSE WHERE employee_id = %s;
+UPDATE employees SET is_active = TRUE WHERE employee_id = %s;   -- reactivate
+
+-- remove (only when the employee has no appointments)
+DELETE FROM employees WHERE employee_id = %s;
+UPDATE users SET is_active = FALSE WHERE user_id = %s AND role = 'employee';
 \end{lstlisting}
 \employeeevidence{employee-management}{1}{The directory shows the edited job title and inactive status after deactivation.}
+\employeeevidence{employee-remove}{1b}{Final version on the seeded database: a new employee without appointments can be removed. The others have appointment history and can only be deactivated.}
 
 \paragraph{Weekly shifts (FR-17, NFR-08 and NFR-09).}
 Owners view, add, edit and remove weekly shifts. A transaction locks the employee
@@ -527,14 +746,14 @@ WHERE schedule_id = %s AND employee_id = %s;
 
 \paragraph{Time off (FR-18 and NFR-09).}
 Owners record and remove leave on the \textbf{Time Off} page. Flask rejects reversed
-dates, overlapping leave, and periods with confirmed appointments. The removal form
+dates, overlapping leave, and periods with confirmed appointments. An optional note of up to 255 characters is stored with the period. The removal form
 asks for confirmation. The booking availability query excludes a date covered by a
 stored leave period. The tested date had 15 available slots before leave, zero while
 leave was recorded, and 15 after removal.
 
 \begin{lstlisting}[language=SQL]
-INSERT INTO employee_time_off (employee_id, start_date, end_date, reason)
-VALUES (%s, %s, %s, %s);
+INSERT INTO employee_time_off (employee_id, start_date, end_date, reason, note)
+VALUES (%s, %s, %s, %s, %s);
 DELETE FROM employee_time_off WHERE time_off_id = %s;
 \end{lstlisting}
 \employeeevidence{time-off}{3}{The new vacation appears in the time-off list with a removal action.}
@@ -543,7 +762,7 @@ Employee routes and templates are in \path{app/employees.py} and \path{app/templ
 Standalone demos are \path{sql/crud/employees.sql}, \path{sql/crud/employee_schedules.sql},
 and \path{sql/crud/employee_time_off.sql}.
 
-\paragraph{Appointments and Reviews CRUD (Yunus Kaan Öztürk --- \texttt{app/appointments.py}, \texttt{sql/crud/appointments.sql}, \texttt{sql/crud/reviews.sql}).}
+\paragraph{Appointments and Reviews CRUD (Yunus Kaan Öztürk --- \texttt{app/\allowbreak appointments.py}, \texttt{sql/\allowbreak crud/\allowbreak appointments.sql}, \texttt{sql/\allowbreak crud/\allowbreak reviews.sql}).}
 All mutations execute parameterized raw SQL through \texttt{mysql-connector-python}. Physical \texttt{DELETE} is intentionally disabled on \texttt{appointments} (NFR-12) so cancellations update \texttt{status = 'cancelled'} while preserving revenue and no-show history; full physical \texttt{DELETE} is implemented on \texttt{reviews} (FR-27). Booking and rescheduling acquire an InnoDB row lock on the employee (\texttt{SELECT ... FOR UPDATE}) using a buffered dictionary cursor, verify active business/employee/user/service flags, opening hours, weekly shift, time-off, and confirmed overlap checks, copy \texttt{services.price} into \texttt{booked\_price}, and commit atomically (rolling back cleanly on any failure).
 
 \begin{lstlisting}[language=Python]
@@ -612,8 +831,17 @@ WHERE r.review_id = %s AND b.business_id = %s AND bo.user_id = %s;
 \end{lstlisting}
 \appointmentevidence{my-appointments}{1}{Customer appointments view (\texttt{GET /appointments/}) after booking, showing the confirmation flash, reschedule/cancel actions, and review controls.}
 
-\paragraph{Authentication CRUD: Register and Login (FR-01, FR-02, Hüseyin Teke --- \texttt{app/auth.py}, \texttt{sql/crud/users.sql}).}
-Registration creates a user row and, for the owner role, a \texttt{business\_owners} row in one transaction. Flask validates that the e-mail is not already taken before hashing the password with Werkzeug's \texttt{generate\_password\_hash()} (\texttt{scrypt}). Login queries \texttt{users} by e-mail and verifies the hash with \texttt{check\_password\_hash()}; deactivated accounts are rejected before the hash check. Only \texttt{user\_id} is stored in the signed session; \texttt{g.user} is re-fetched from the database on every request by \texttt{load\_logged\_in\_user()}, so deactivated accounts are locked out immediately without requiring a session invalidation step.
+The final version adds a date range to the customer history (FR-26) and a weekly list to the business schedule (FR-25). The weekly list runs from Monday to Sunday of the selected date:
+
+\begin{lstlisting}[language=SQL]
+-- business schedule, daily (start = end) or weekly list; other filters are appended the same way
+... WHERE b.business_id = %s AND a.appointment_date BETWEEN %s AND %s
+ORDER BY a.appointment_date, a.start_time, a.appointment_id;
+\end{lstlisting}
+\appointmentevidence{schedule-week}{1b}{Weekly appointment list of a business (\texttt{GET /appointments/schedule?view=week}).}
+
+\paragraph{Authentication CRUD: Register and Login (FR-01, FR-02, Hüseyin Teke --- \texttt{app/\allowbreak auth.py}, \texttt{sql/\allowbreak crud/\allowbreak users.sql}).}
+Registration creates a user row and, for the owner role, a \texttt{business\_owners} row in one transaction. Flask validates that the e-mail is not already taken before hashing the password with Werkzeug's \texttt{generate\_password\_hash()} (\texttt{scrypt}). Login queries \texttt{users} by e-mail and verifies the hash with \texttt{check\_password\_hash()}. Only after a correct password does it check whether the account is active, so the deactivation message does not reveal which e-mails exist. Each role then opens its own home page: customers their appointments, employees My Schedule, owners My Businesses and administrators the statistics. Only \texttt{user\_id} is stored in the signed session; \texttt{g.user} is re-fetched from the database on every request by \texttt{load\_logged\_in\_user()}, so deactivated accounts are locked out immediately without requiring a session invalidation step.
 
 \begin{lstlisting}[language=SQL]
 -- FR-01: register customer (app/auth.py:register)
@@ -627,19 +855,43 @@ INSERT INTO business_owners (user_id, company_title, tax_number)
 VALUES (%s, %s, %s);
 
 -- FR-02: login -- select by email, check hash in Python
-SELECT user_id, full_name, password_hash, role, is_active
-FROM users WHERE email = %s;
+SELECT u.user_id, u.full_name, u.password_hash, u.role, u.is_active,
+       e.is_active AS employee_active
+FROM users u LEFT JOIN employees e ON e.user_id = u.user_id
+WHERE u.email = %s;
 
 -- before every request: reload g.user to enforce deactivation instantly
-SELECT user_id, full_name, email, role, is_active
-FROM users WHERE user_id = %s;
+SELECT u.user_id, u.full_name, u.email, u.role, u.is_active,
+       e.is_active AS employee_active
+FROM users u LEFT JOIN employees e ON e.user_id = u.user_id
+WHERE u.user_id = %s;
 \end{lstlisting}
 
 \huseyinevidence{register-fr01}{1}{Registration form (\texttt{GET /auth/register}) with customer / business-owner role selector. Submission triggers the two-step INSERT transaction for owners.}
-\huseyinevidence{login-fr02}{2}{Login form (\texttt{GET /auth/login}). Flask verifies the Werkzeug hash; deactivated accounts are rejected before the hash is checked.}
+\huseyinevidence{login-fr02}{2}{Login form (\texttt{GET /auth/login}). Flask verifies the Werkzeug hash, then checks that the account is active.}
+\huseyinevidence{owner-home-fr02}{3}{Home page of an owner after login (\texttt{GET /businesses/mine}), including an inactive business.}
 
-\paragraph{Business CRUD (FR-04, FR-05, FR-07, Hüseyin Teke --- \texttt{app/businesses.py}, \texttt{sql/crud/businesses.sql}).}
-Creating a business inserts the \texttt{businesses} row and all seven \texttt{business\_hours} rows (Monday--Saturday open 09:00--18:00, Sunday closed) in one transaction, so a business never exists without a full week of hours. Editing supports two separate POST actions: \textit{details} (name, category, city, address, phone, description) and \textit{hours} (one day at a time). Deletion checks for appointment or queue history via two correlated \texttt{EXISTS} subqueries; a business with history is deactivated (\texttt{is\_active = FALSE}) instead of physically deleted to preserve referential integrity.
+\paragraph{Profile, password and account deletion (FR-03, FR-04, Hüseyin Teke --- \texttt{app/\allowbreak users.py}).}
+Users edit their name and phone; owners also edit the company title and tax number in the same transaction. A tax number of another owner is rejected by \texttt{uq\_business\_owners\_tax}. The password form asks for the current password. Deleting an account anonymizes the row, because appointments and queue entries still reference it. Owners with active businesses and employees with upcoming appointments must resolve these first.
+
+\begin{lstlisting}[language=SQL]
+UPDATE users SET full_name = %s, phone = %s WHERE user_id = %s;
+UPDATE business_owners SET company_title = %s, tax_number = %s WHERE owner_id = %s;
+
+SELECT password_hash FROM users WHERE user_id = %s;          -- checked in Python
+UPDATE users SET password_hash = %s WHERE user_id = %s;
+
+UPDATE users
+SET full_name = 'Deleted user',
+    email     = CONCAT('deleted_', user_id, '@example.invalid'),
+    phone     = NULL,
+    is_active = FALSE
+WHERE user_id = %s;
+\end{lstlisting}
+\huseyinevidence{profile-fr03}{4}{Profile page of an owner (\texttt{GET /users/<id>/edit}) with the owner fields and the password form.}
+
+\paragraph{Business CRUD (FR-04, FR-05, FR-07, Hüseyin Teke --- \texttt{app/\allowbreak businesses.py}, \texttt{sql/\allowbreak crud/\allowbreak businesses.sql}).}
+Creating a business inserts the \texttt{businesses} row and all seven \texttt{business\_hours} rows (Monday--Saturday open 09:00--18:00, Sunday closed) in one transaction, so a business never exists without a full week of hours. Editing supports two separate POST actions: \textit{details} (name, category, city, address, phone, description) and \textit{hours} (one day at a time). New hours are refused if an employee shift or an upcoming confirmed appointment would fall outside them. An owner always creates a business for their own profile; only the administrator selects an owner. Visitors search active businesses by name, city and category, and the business page shows the average rating, the active services and the opening hours. Deletion checks for appointment or queue history via two correlated \texttt{EXISTS} subqueries; a business with history is deactivated (\texttt{is\_active = FALSE}) instead of physically deleted to preserve referential integrity.
 
 \begin{lstlisting}[language=SQL]
 -- Create business + 7 business_hours rows in one transaction (FR-04)
@@ -652,7 +904,20 @@ VALUES (%s, %s, '09:00:00', '18:00:00', FALSE);
 -- Sunday (day 6):
 INSERT INTO business_hours (business_id, day_of_week, is_closed) VALUES (%s, 6, TRUE);
 
--- Edit details (FR-05)
+-- Search (FR-06): each filter is added only when it is filled in
+SELECT business_id, name, category, city, address, phone
+FROM businesses
+WHERE is_active = TRUE AND name LIKE %s AND city = %s AND category = %s
+ORDER BY city, name;
+
+-- Average rating on the business page (FR-06)
+SELECT ROUND(AVG(r.rating), 2) AS avg_rating, COUNT(r.review_id) AS review_count
+FROM reviews r
+JOIN appointments a ON a.appointment_id = r.appointment_id
+JOIN services s     ON s.service_id = a.service_id
+WHERE s.business_id = %s;
+
+-- Edit details (FR-04)
 UPDATE businesses
 SET name=%s, category=%s, city=%s, address=%s, phone=%s, description=%s
 WHERE business_id = %s;
@@ -674,11 +939,101 @@ UPDATE businesses SET is_active = FALSE WHERE business_id = %s;
 DELETE FROM businesses WHERE business_id = %s;
 \end{lstlisting}
 
-\huseyinevidence{business-create}{3}{New business form (\texttt{GET /businesses/create}). The owner dropdown is pre-populated via a SELECT on \texttt{business\_owners}; submission runs the 8-insert transaction.}
-\huseyinevidence{business-edit}{4}{Edit business form (\texttt{GET /businesses/\{id\}/edit}). Details and opening hours are saved by separate POST actions to prevent partial overwrites.}
+\huseyinevidence{business-create}{5}{New business form of the administrator (\texttt{GET /businesses/create}). Owners see the same form without the owner list. Submission runs the 8-insert transaction.}
+\huseyinevidence{business-edit}{6}{Edit business form (\texttt{GET /businesses/\{id\}/edit}). Details and opening hours are saved by separate POST actions to prevent partial overwrites.}
+\huseyinevidence{search-fr06}{7}{Search by business name (\texttt{GET /businesses/?name=saloon}).}
+\huseyinevidence{business-detail-fr06}{8}{Business page (\texttt{GET /businesses/1}) with average rating, services and opening hours. The management buttons are shown only to the owner and the administrator.}
 
-\paragraph{Virtual Queues and Queue Entries CRUD (Kerem Kavun --- \texttt{app/queues.py}, \texttt{sql/crud/queues.sql}, \texttt{sql/crud/queue\_entries.sql}).}
-All queue operations execute parameterized raw SQL through \texttt{mysql-connector-python}. Business owners (and admins) create, update, open/close, and delete daily queues on \texttt{/businesses/<id>/queues/manage} (FR-29); deleting an empty queue executes a physical \texttt{DELETE}, whereas deleting a queue that already has \texttt{queue\_entries} safely sets \texttt{status = 'closed'} so historical wait-time statistics (FR-35) are never lost. Customers join an open queue via \texttt{POST /queues/<id>/join} (FR-30, NFR-13) inside an explicit InnoDB transaction: \texttt{db.rollback()} first ends the implicit read-only transaction opened by \texttt{load\_logged\_in\_user()}, then \texttt{SELECT ... FROM queues JOIN businesses ... FOR UPDATE} locks the parent queue row so that the subsequent active-business, open-status, duplicate-ticket, and capacity checks read the latest committed state and assign \texttt{COALESCE(MAX(ticket\_no), 0) + 1} atomically. Waiting customers may leave via \texttt{UPDATE status = 'left'} (FR-32), and active employees at that business call the lowest waiting \texttt{ticket\_no} with \texttt{FOR UPDATE} and mark called tickets as \texttt{served} (setting \texttt{served\_at = NOW()}) or \texttt{no\_show} (FR-33).
+\paragraph{Admin panel (FR-07, Hüseyin Teke --- \texttt{app/\allowbreak admin.py}, \texttt{app/\allowbreak users.py}).}
+The administrator searches users by name or e-mail, verifies owners, activates or deactivates accounts and businesses, and changes roles. A role change also updates the matching profile: a new owner gets a \texttt{business\_owners} row, and an employee record is switched off when the user leaves that role. Changes that would leave active businesses or upcoming appointments without an owner, employee or customer are refused. A user becomes an employee only through a business, because \texttt{employees.business\_id} is required.
+
+\begin{lstlisting}[language=SQL]
+SELECT user_id, full_name, email, phone, role, is_active, created_at
+FROM users
+WHERE (full_name LIKE %s OR email LIKE %s) AND role = %s AND is_active = %s
+ORDER BY role, full_name, user_id LIMIT %s;
+
+UPDATE business_owners SET is_verified = TRUE, verified_at = NOW() WHERE owner_id = %s;
+UPDATE users SET is_active = %s WHERE user_id = %s;
+UPDATE businesses SET is_active = %s WHERE business_id = %s;
+
+-- role change, one transaction
+INSERT INTO business_owners (user_id) VALUES (%s);   -- only when the new role is owner
+UPDATE employees SET is_active = %s WHERE user_id = %s;
+UPDATE users SET role = %s WHERE user_id = %s;
+\end{lstlisting}
+\huseyinevidence{admin-users-fr07}{9}{User search of the administrator with role and status filters (\texttt{GET /users/}).}
+\huseyinevidence{admin-owners-fr07}{10}{Owners waiting for verification (\texttt{GET /admin/owners}).}
+\huseyinevidence{admin-businesses-fr07}{11}{Inactive businesses can be reactivated by the administrator (\texttt{GET /admin/businesses}).}
+
+\paragraph{Service catalog, categories and assignments (FR-08--13, Efe Karan Hacımustafaoğlu --- \texttt{app/\allowbreak services.py}, \texttt{sql/\allowbreak crud/\allowbreak services.sql}, \texttt{sql/\allowbreak crud/\allowbreak service\_categories.sql}, \texttt{sql/\allowbreak crud/\allowbreak employee\_services.sql}).}
+Owners manage the services and categories of their own businesses. Flask checks the name, a duration of 1 to 1440 minutes, a price of at least 0 and that the category belongs to the same business. A service with appointments cannot be deleted because of \texttt{ON DELETE RESTRICT}; it is deactivated instead, so past revenue stays correct. Inactive services are hidden from customers. The list page filters by category, maximum price and maximum duration, and the sort order comes from a fixed list of allowed \texttt{ORDER BY} clauses.
+
+\begin{lstlisting}[language=SQL]
+-- Service create, update, activate/deactivate (FR-08, FR-10)
+INSERT INTO services (business_id, category_id, name, description, duration_min, price)
+VALUES (%s, %s, %s, %s, %s, %s);
+UPDATE services
+SET category_id = %s, name = %s, description = %s, duration_min = %s, price = %s
+WHERE service_id = %s AND business_id = %s;
+UPDATE services SET is_active = %s WHERE service_id = %s;
+
+-- Service delete (FR-08): deactivate when there is appointment history
+SELECT EXISTS (SELECT 1 FROM appointments WHERE service_id = %s) AS has_appts;
+UPDATE services SET is_active = FALSE WHERE service_id = %s;   -- has_appts = 1
+DELETE FROM services WHERE service_id = %s;                    -- has_appts = 0
+
+-- Categories (FR-09)
+INSERT INTO service_categories (business_id, name, description) VALUES (%s, %s, %s);
+UPDATE service_categories SET name = %s, description = %s
+WHERE category_id = %s AND business_id = %s;
+DELETE FROM service_categories WHERE category_id = %s AND business_id = %s;
+
+-- List with filters (FR-12)
+SELECT s.service_id, s.category_id, sc.name AS category_name,
+       s.name, s.description, s.duration_min, s.price, s.is_active
+FROM services s
+LEFT JOIN service_categories sc ON sc.category_id = s.category_id
+WHERE s.business_id = %s AND s.is_active = TRUE
+  AND s.category_id = %s AND s.price <= %s AND s.duration_min <= %s
+ORDER BY s.price ASC, s.name ASC;
+
+-- Assignments (FR-11): only active employees of the same business can be selected
+SELECT e.employee_id, u.full_name
+FROM employees e JOIN users u ON u.user_id = e.user_id
+WHERE e.employee_id = %s AND e.business_id = %s AND e.is_active = TRUE AND u.is_active = TRUE;
+INSERT INTO employee_services (employee_id, service_id) VALUES (%s, %s);
+DELETE FROM employee_services WHERE employee_id = %s AND service_id = %s;
+\end{lstlisting}
+
+\textbf{CRUD test through Flask} (owner of business 1, seeded database, changes rolled back afterwards):
+\begingroup\fontsize{6.6}{7.6}\selectfont
+\begin{verbatim}
+POST /businesses/1/categories       name=M4 Demo            -> Category 'M4 Demo' created.
+POST /businesses/1/categories       name=M4 Demo            -> A category with that name already exists for this business.
+POST /categories/721/edit           name=M4 Demo 2          -> Category 'M4 Demo 2' updated.
+POST /businesses/1/services/create  price=-5                -> Price must be 0 or greater.
+POST /businesses/1/services/create  duration_min=0          -> Duration must be between 1 and 1440 minutes.
+POST /businesses/1/services/create  M4 Service, 45, 350.00  -> Service 'M4 Service' created.
+POST /businesses/1/services/create  M4 Service, 45, 350.00  -> A service with this name already exists in this business.
+POST /services/1441/edit            price=375.00            -> Service 'M4 Service' updated.
+POST /services/1441/employees/assign  employee_id=1         -> Assigned Abdülhadi Ertaş to 'M4 Service'.
+POST /services/1441/employees/assign  employee_id=1         -> Abdülhadi Ertaş is already assigned to this service.
+POST /services/1441/employees/assign  employee_id=200       -> Selected employee is not an active staff member of this business.
+POST /services/1441/employees/1/remove                      -> Employee assignment removed.
+POST /services/1441/toggle                                  -> Service 'M4 Service' deactivated.
+POST /categories/721/delete                                 -> Category 'M4 Demo 2' deleted. (category_id of the service is NULL)
+POST /services/1441/delete                                  -> Service 'M4 Service' deleted. (0 rows left)
+POST /services/1/delete                                     -> 'Bireysel Görüşme' has appointment history, so it was deactivated
+\end{verbatim}
+\endgroup
+\serviceevidence{service-create-fr08}{1}{New service form (\texttt{GET /businesses/<id>/services/create}).}
+\serviceevidence{service-list-fr12}{2}{Service list of an owner, sorted by price, with filters and management actions. Customers see only active services without the actions.}
+\serviceevidence{service-detail-fr13}{3}{Service detail page (\texttt{GET /services/1}) with average rating, assigned employees and the assignment form.}
+\serviceevidence{categories-fr09}{4}{Category management (\texttt{GET /businesses/1/categories}).}
+
+\paragraph{Virtual Queues and Queue Entries CRUD (Kerem Kavun --- \texttt{app/\allowbreak queues.py}, \texttt{sql/\allowbreak crud/\allowbreak queues.sql}, \texttt{sql/\allowbreak crud/\allowbreak queue\_entries.sql}).}
+All queue operations execute parameterized raw SQL through \texttt{mysql-connector-python}. Business owners (and admins) create, update, open/close, and delete daily queues on \path{/businesses/<id>/queues/manage} (FR-29); deleting an empty queue executes a physical \texttt{DELETE}, whereas deleting a queue that already has \texttt{queue\_entries} safely sets \texttt{status = 'closed'} so historical wait-time statistics (FR-35) are never lost. Customers join an open queue via POST \path{/queues/<id>/join} (FR-30, NFR-13) inside an explicit InnoDB transaction: \texttt{db.rollback()} first ends the implicit read-only transaction opened by \texttt{load\_logged\_in\_user()}, then \texttt{SELECT ... FROM queues JOIN businesses ... FOR UPDATE} locks the parent queue row so that the subsequent active-business, open-status, duplicate-ticket, and capacity checks read the latest committed state and assign \texttt{COALESCE(MAX(ticket\_no), 0) + 1} atomically. Waiting customers may leave via \texttt{UPDATE status = 'left'} (FR-32), and active employees at that business call the lowest waiting \texttt{ticket\_no} with \texttt{FOR UPDATE} and mark called tickets as \texttt{served} (setting \texttt{served\_at = NOW()}) or \texttt{no\_show} (FR-33).
 
 \begin{lstlisting}[language=Python]
 # app/queues.py -- Atomic transactional queue join (FR-30, NFR-13)
@@ -692,11 +1047,11 @@ def join_queue(queue_id):
     try:
         cursor.execute(
             "SELECT q.queue_id, q.business_id, q.status, q.max_capacity, "
-            "       b.is_active AS business_active "
+            "       q.queue_date < CURRENT_DATE AS is_past, b.is_active AS business_active "
             "FROM queues q JOIN businesses b ON b.business_id = q.business_id "
             "WHERE q.queue_id = %s FOR UPDATE", (queue_id,))
         q = cursor.fetchone()
-        # ... validate q exists, business_active, status == 'open', no active duplicate ticket
+        # ... validate q exists, business_active, status == 'open', not is_past, no duplicate ticket
         cursor.execute(
             "SELECT COUNT(*) AS cnt, COALESCE(MAX(ticket_no), 0) AS max_ticket "
             "FROM queue_entries WHERE queue_id = %s", (queue_id,))
@@ -748,10 +1103,10 @@ WHERE entry_id = %s AND status = 'called';
 \hline
 \rowcolor{headgray}\textbf{Query ID} & \textbf{Purpose} & \textbf{FR ID} & \textbf{Techniques} & \textbf{Member} \\ \hline
 \endhead
-Q-01 & Top-rated businesses & FR-06 & JOIN, GROUP BY, AVG, ORDER BY & Hüseyin \\ \hline
+Q-01 & Top-rated businesses & FR-06 & 4-table JOIN, GROUP BY, AVG, COUNT, HAVING & Hüseyin \\ \hline
 Q-02 & Platform statistics & FR-07 & Scalar subqueries, GROUP BY & Hüseyin \\ \hline
-Q-03 & Bookings \& revenue per service & FR-14 & JOIN, GROUP BY, SUM & Efe \\ \hline
-Q-04 & Unbooked active services (30 days) & FR-14 & LEFT JOIN, NOT IN, DATE\_SUB & Efe \\ \hline
+Q-03 & Bookings \& revenue per service & FR-14 & LEFT JOIN with date condition, GROUP BY, COUNT, SUM, COALESCE & Efe \\ \hline
+Q-04 & Unbooked active services (30 days) & FR-14 & Correlated NOT EXISTS, scalar subquery with MAX, LEFT JOIN & Efe \\ \hline
 Q-05 & Employee performance by date range & FR-21 & LEFT JOIN, GROUP BY, COUNT/CASE, AVG & Daniel \\ \hline
 Q-06 & Employees rated above the business average & FR-21 & CTE, GROUP BY, scalar subquery, HAVING & Daniel \\ \hline
 Q-07 & Available 15-min time slots & FR-22 & WITH RECURSIVE CTE, multi-table JOIN, GREATEST/LEAST, NOT EXISTS & Yunus \\ \hline
@@ -763,7 +1118,75 @@ Q-11 & Owner reply rate \& avg reply hours per service & FR-27, FR-28 & 5-table 
 
 \needspace{4\baselineskip}\subsection*{4.4 Complex Query Implementation and Evidence}
 
-\textit{\color{guidegray}For each query, provide actual SQL, explain its logic, and include actual results and application screenshots. Reference: \texttt{sql/queries/q0*.sql}.}
+\paragraph{Q-03: Bookings and Revenue per Service (FR-14, Efe Karan Hacımustafaoğlu --- \texttt{app/\allowbreak services.py:\allowbreak service\_report}, \texttt{GET /\allowbreak businesses/\allowbreak <id>/\allowbreak services/\allowbreak report}, \texttt{sql/\allowbreak queries/\allowbreak q03*.sql}).}
+The query counts completed appointments and sums their booked price for each service of a business in a date range. The status and date conditions are inside the \texttt{ON} clause of the \texttt{LEFT JOIN}. In the \texttt{WHERE} clause they would remove services without bookings; here these services stay in the result with 0 bookings, and \texttt{COALESCE} turns their \texttt{NULL} sum into 0.00. The revenue uses \texttt{booked\_price} and not the current price, so later price changes do not change past revenue.
+
+\begin{lstlisting}[language=SQL]
+SELECT s.service_id,
+       s.name                              AS service_name,
+       sc.name                             AS category_name,
+       s.price                             AS current_price,
+       s.is_active,
+       COUNT(a.appointment_id)             AS completed_bookings,
+       COALESCE(SUM(a.booked_price), 0.00) AS total_revenue
+FROM services s
+LEFT JOIN service_categories sc ON sc.category_id = s.category_id
+LEFT JOIN appointments a        ON a.service_id = s.service_id
+                               AND a.status = 'completed'
+                               AND a.appointment_date BETWEEN %s AND %s
+WHERE s.business_id = %s
+GROUP BY s.service_id, s.name, sc.name, s.price, s.is_active
+ORDER BY total_revenue DESC, completed_bookings DESC, s.name ASC;
+\end{lstlisting}
+
+\textbf{Q-03 result} for business 1 (Stüdyo Nakkaş), 24 June to 21 December 2026:
+\begin{center}
+\begin{tabular}{llrlrr}
+\toprule
+Service & Category & Current price & Active & Bookings & Revenue (TL) \\
+\midrule
+Detaylı Değerlendirme & Danışmanlık & 860.00 & yes & 20 & 16,880.00 \\
+Bireysel Görüşme & Danışmanlık & 580.00 & yes & 21 & 12,050.00 \\
+Başlangıç Paketi & Paketler & 920.00 & yes & 11 & 9,790.00 \\
+Uzun Seans & Seanslar & 1,000.00 & yes & 9 & 8,810.00 \\
+Standart Seans & Seanslar & 640.00 & no & 0 & 0.00 \\
+Takip Seansı & Paketler & 360.00 & yes & 0 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The report has 61 completed bookings and a total revenue of 47,530.00~TL. Bireysel Görüşme shows the effect of the price snapshot: 21 bookings at the current price would give 12,180.00~TL, but the real revenue is 12,050.00~TL.
+
+\paragraph{Q-04: Active Services Not Booked in the Last 30 Days (FR-10, FR-14, Efe Karan Hacımustafaoğlu --- \texttt{app/\allowbreak services.py:\allowbreak service\_report}, \texttt{sql/\allowbreak queries/\allowbreak q04*.sql}).}
+The correlated \texttt{NOT EXISTS} keeps an active service only if no appointment from the last 30 days, or later, refers to it. Cancelled appointments do not count as bookings. A scalar subquery finds the last booking date of each remaining service; it is \texttt{NULL} for services that were never booked. The owner can deactivate such a service directly on the report page.
+
+\begin{lstlisting}[language=SQL]
+SELECT s.service_id,
+       s.name         AS service_name,
+       sc.name        AS category_name,
+       s.duration_min,
+       s.price,
+       (
+           SELECT MAX(a2.appointment_date)
+           FROM appointments a2
+           WHERE a2.service_id = s.service_id
+             AND a2.status <> 'cancelled'
+       )              AS last_booked_date
+FROM services s
+LEFT JOIN service_categories sc ON sc.category_id = s.category_id
+WHERE s.business_id = %s
+  AND s.is_active = TRUE
+  AND NOT EXISTS (
+      SELECT 1
+      FROM appointments a
+      WHERE a.service_id = s.service_id
+        AND a.appointment_date >= CURRENT_DATE - INTERVAL 30 DAY
+        AND a.status <> 'cancelled'
+  )
+ORDER BY last_booked_date ASC, s.name ASC;
+\end{lstlisting}
+
+\textbf{Q-04 result} for business 1 on 21 December 2026: one row, Takip Seansı (Paketler, 45 min, 360.00~TL), last booked on 2026-06-17. This agrees with Q-03, where the same service has no completed bookings since 24 June. Standart Seans is not listed, because it is already inactive.
+\serviceevidence{service-report-q03-q04}{5}{Service report with Q-03 and Q-04 (\texttt{GET /businesses/1/services/report}).}
 
 \paragraph{Q-05. Employee performance by date range (FR-21).}
 Flask binds the owner, business and inclusive appointment-date range. A
@@ -864,7 +1287,7 @@ example covers an owner's businesses. The Flask query filters to the selected
 business and completed appointments.
 \employeeevidence{employee-report}{4}{The owner report displays both query results for the same selected date range.}
 
-\paragraph{Q-07: Available 15-Minute Time Slots (\texttt{app/appointments.py:\_get\_available\_slots}, \texttt{GET /appointments/book}, \texttt{GET /appointments/api/slots}, \texttt{sql/queries/q07\_available\_time\_slots.sql}).}
+\paragraph{Q-07: Available 15-Minute Time Slots (\texttt{app/\allowbreak appointments.py:\allowbreak \_get\_available\_slots}, \texttt{GET /\allowbreak appointments/\allowbreak book}, \texttt{GET /\allowbreak appointments/\allowbreak api/\allowbreak slots}, \texttt{sql/\allowbreak queries/\allowbreak q07\_available\_time\_slots.sql}).}
 Computes the intersection of the employee's weekly shift and business opening hours via \texttt{GREATEST}/\texttt{LEAST} (verifying active business, employee, user, and service), recursively steps in 15-minute increments using \texttt{WITH RECURSIVE}, and excludes time-off periods and overlapping \texttt{confirmed} appointments via two \texttt{NOT EXISTS} subqueries.
 
 \begin{lstlisting}[language=SQL]
@@ -919,7 +1342,7 @@ ORDER BY available_start;
 \endgroup
 \appointmentevidence{book-slots}{2}{Q-07 available 15-minute time slots rendered on \texttt{GET /appointments/book}.}
 
-\paragraph{Q-08 \& Q-11: Frequent Cancellations and Owner Reply Analytics (\texttt{app/appointments.py:reports}, \texttt{GET /appointments/reports}, \texttt{sql/queries/q08\_frequent\_cancellations.sql}, \texttt{sql/queries/q11\_owner\_reply\_rate.sql}).}
+\paragraph{Q-08 \& Q-11: Frequent Cancellations and Owner Reply Analytics (\texttt{app/\allowbreak appointments.py:\allowbreak reports}, \texttt{GET /\allowbreak appointments/\allowbreak reports}, \texttt{sql/\allowbreak queries/\allowbreak q08\_frequent\_cancellations.sql}, \texttt{sql/\allowbreak queries/\allowbreak q11\_owner\_reply\_rate.sql}).}
 Q-08 flags customers with at least 3 \texttt{cancelled} or \texttt{no\_show} appointments at a business within the last 3 months, broken down by status. Q-11 joins 5 tables to verify business ownership and calculates per-service reply percentage and mean reply latency in hours via \texttt{TIMESTAMPDIFF}.
 
 \begin{lstlisting}[language=SQL]
@@ -979,8 +1402,8 @@ Q-11: Owner Reply Rate & Average Reply Time per Service
 \endgroup
 \appointmentevidence{reports-q08-q11}{3}{Live Q-08 (frequent cancellations/no-shows) and Q-11 (owner reply rate) report tables on \texttt{GET /appointments/reports}.}
 
-\paragraph{Q-01: Top-Rated Businesses per City and Category (\texttt{app/businesses.py:top\_rated}, \texttt{GET /businesses/top-rated}, \texttt{sql/queries/q01\_top\_rated\_businesses.sql}).}
-Four-table JOIN (businesses $\rightarrow$ services $\rightarrow$ appointments $\rightarrow$ reviews) aggregates ratings per business filtered by city and category. Only active businesses are included. \texttt{HAVING COUNT(r.review\_id) >= 0} keeps businesses even with no reviews in the current filter scope; the \texttt{ORDER BY} surfaces the highest-rated first and breaks ties by review volume.
+\paragraph{Q-01: Top-Rated Businesses per City and Category (\texttt{app/\allowbreak businesses.py:\allowbreak top\_rated}, \texttt{GET /\allowbreak businesses/\allowbreak top-rated}, \texttt{sql/\allowbreak queries/\allowbreak q01\_top\_rated\_businesses.sql}).}
+Four-table JOIN (businesses $\rightarrow$ services $\rightarrow$ appointments $\rightarrow$ reviews) aggregates ratings per business filtered by city and category. Only active businesses are included. \texttt{HAVING COUNT(r.review\_id) >= 5} removes businesses with fewer than five reviews, so one good review is not enough to reach the top; the \texttt{ORDER BY} surfaces the highest-rated first and breaks ties by review volume.
 
 \begin{lstlisting}[language=SQL]
 SELECT b.business_id,
@@ -996,26 +1419,27 @@ WHERE b.is_active = TRUE
   AND b.city     = %s
   AND b.category = %s
 GROUP BY b.business_id, b.name, b.city
-HAVING COUNT(r.review_id) >= 0
+HAVING COUNT(r.review_id) >= 5
 ORDER BY avg_rating DESC, review_count DESC;
 \end{lstlisting}
 
-\textbf{Q-01 Sample Result} (\texttt{GET /businesses/top-rated?city=İstanbul\&category=hair\_salon}):
+\textbf{Q-01 result} (\texttt{GET /businesses/top-rated?city=İstanbul\&category=hair\_salon}):
 \begin{center}
 \begin{tabular}{lllrr}
 \toprule
 business\_id & name & city & avg\_rating & review\_count \\
 \midrule
-18 & Kuaför Elit & İstanbul & 4.90 & 21 \\
-34 & Hair Studio Pro & İstanbul & 4.75 & 16 \\
-7  & Salon Bosphorus & İstanbul & 4.60 & 30 \\
+15 & Model mens saloon & İstanbul & 4.47 & 15 \\
+80 & Crew Hair Studio Etiler & İstanbul & 4.00 & 14 \\
+25 & Saloon bey & İstanbul & 3.83 & 6 \\
+66 & Three zen & İstanbul & 3.77 & 13 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\huseyinevidence{top-rated-q01}{5}{Q-01 live result: top-rated hair salons in İstanbul ranked by average rating and review count (\texttt{GET /businesses/top-rated}).}
+\huseyinevidence{top-rated-q01}{12}{Q-01 live result: top-rated hair salons in İstanbul ranked by average rating and review count (\texttt{GET /businesses/top-rated}).}
 
-\paragraph{Q-02: Platform Statistics Dashboard (\texttt{app/admin.py:stats}, \texttt{GET /admin/}, \texttt{sql/queries/q02\_platform\_statistics.sql}).}
+\paragraph{Q-02: Platform Statistics Dashboard (\texttt{app/\allowbreak admin.py:\allowbreak stats}, \texttt{GET /\allowbreak admin/\allowbreak }, \texttt{sql/\allowbreak queries/\allowbreak q02\_platform\_statistics.sql}).}
 Three queries run on the admin dashboard. Part 1 uses scalar subqueries to produce one summary row (total users, active users, verified/pending owners, active businesses, total appointments) without any GROUP BY. Part 2 groups users by role and counts active accounts. Part 3 groups appointments by calendar month and breaks down counts by status so the admin can track platform activity trends.
 
 \begin{lstlisting}[language=SQL]
@@ -1058,26 +1482,30 @@ Part 2 -- Users per role:
 +----------+-------+--------+
 | role     | users | active |
 +----------+-------+--------+
-| customer | 1500  | 1495   |
+| customer | 1500  | 1490   |
 | employee | 360   | 360    |
-| owner    | 80    | 75     |
+| owner    | 80    | 80     |
 | admin    | 1     | 1      |
 +----------+-------+--------+
 
-Part 3 -- Monthly appointments (sample rows):
-+--------+-------+-----------+-----------+-----------+---------+
-| month  | appts | completed | confirmed | cancelled | no_show |
-+--------+-------+-----------+-----------+-----------+---------+
-| 2026-07| 1021  | 1021      | 0         | 0         | 0       |
-| 2026-10| 1352  | 1348      | 0         | 4         | 0       |
-| 2026-12| 2187  | 743       | 1411      | 33        | 0       |
-+--------+-------+-----------+-----------+-----------+---------+
+Part 3 -- Monthly appointments:
++---------+-------+-----------+-----------+-----------+---------+
+| month   | appts | completed | confirmed | cancelled | no_show |
++---------+-------+-----------+-----------+-----------+---------+
+| 2026-06 | 1306  | 965       | 0         | 195       | 146     |
+| 2026-07 | 2181  | 1641      | 0         | 317       | 223     |
+| 2026-08 | 2177  | 1624      | 0         | 348       | 205     |
+| 2026-09 | 2136  | 1597      | 0         | 356       | 183     |
+| 2026-10 | 2120  | 1572      | 0         | 311       | 237     |
+| 2026-11 | 2074  | 1559      | 0         | 314       | 201     |
+| 2026-12 | 2065  | 506       | 1411      | 92        | 56      |
++---------+-------+-----------+-----------+-----------+---------+
 \end{verbatim}
 \endgroup
 
-\huseyinevidence{admin-stats-q02}{6}{Q-02 live result on the admin dashboard (\texttt{GET /admin/}): summary tiles, users-per-role table, and monthly appointment breakdown.}
+\huseyinevidence{admin-stats-q02}{13}{Q-02 live result on the admin dashboard (\texttt{GET /admin/}): summary tiles, users-per-role table, and monthly appointment breakdown.}
 
-\paragraph{Q-09: Queue Position and Estimated Waiting Time (\texttt{app/queues.py:ticket\_status}, \texttt{GET /queues/entries/<id>}, \texttt{sql/queries/q09\_queue\_position\_wait\_time.sql}).}
+\paragraph{Q-09: Queue Position and Estimated Waiting Time (\texttt{app/\allowbreak queues.py:\allowbreak ticket\_status}, \texttt{GET /\allowbreak queues/\allowbreak entries/\allowbreak <id>}, \texttt{sql/\allowbreak queries/\allowbreak q09\_queue\_position\_wait\_time.sql}).}
 Uses correlated subqueries over the composite index \texttt{uq\_queue\_entries\_ticket (queue\_id, ticket\_no)} to count waiting customers with a smaller \texttt{ticket\_no} in the same queue (\texttt{people\_ahead}), derive 1-based \texttt{queue\_position}, multiply by \texttt{queues.avg\_service\_min} for \texttt{estimated\_wait\_min}, and fetch the currently called ticket (\texttt{serving\_ticket}). Because the correlated predicates match the leading columns of \texttt{uq\_queue\_entries\_ticket}, latency stays well below the 1-second NFR-15 target even with 100 waiting customers (measured over 20 live Flask runs: min 4.85\,ms, avg 5.51\,ms, max 9.78\,ms).
 
 \begin{lstlisting}[language=SQL]
@@ -1119,7 +1547,7 @@ NFR-15 Benchmark (100 waiting entries in one queue, 20 consecutive Flask GET /qu
 \endgroup
 \queueevidence{ticket-q09}{4}{Live Q-09 ticket status page (\texttt{GET /queues/entries/<id>}) immediately after joining queue \#30, showing ticket \#11, position 5, 4 ahead, 240 min wait, 10s auto-refresh, and Leave Queue.}
 
-\paragraph{Q-10: Queue Statistics and Busiest Hours (\texttt{app/queues.py:statistics}, \texttt{GET /businesses/<id>/queues/stats}, \texttt{sql/queries/q10\_queue\_statistics.sql}).}
+\paragraph{Q-10: Queue Statistics and Busiest Hours (\texttt{app/\allowbreak queues.py:\allowbreak statistics}, \texttt{GET /\allowbreak businesses/\allowbreak <id>/\allowbreak queues/\allowbreak stats}, \texttt{sql/\allowbreak queries/\allowbreak q10\_queue\_statistics.sql}).}
 Joins \texttt{queues}, \texttt{businesses}, \texttt{business\_owners}, and \texttt{queue\_entries} (with optional \texttt{start\_date}/\texttt{end\_date} filters) to compute overall served/no-show/left totals, mean waiting time (\texttt{TIMESTAMPDIFF(MINUTE, joined\_at, called\_at)}), actual service duration (\texttt{TIMESTAMPDIFF(MINUTE, called\_at, served\_at)}) across served tickets, and busiest arrival hours via \texttt{GROUP BY HOUR(qe.joined\_at) ORDER BY total\_arrivals DESC}.
 
 \begin{lstlisting}[language=SQL]
@@ -1187,7 +1615,7 @@ SmartQueueApointmentPlatform/
   app/
     __init__.py          # create_app(), blueprints, before_request
     db.py                # Per-request MySQL connection (flask.g), query/execute
-    auth.py              # login, register, logout, session, decorators (FR-01/02)
+    auth.py              # login, register, logout, session, decorators (FR-01, FR-02)
     main.py              # home page and /health DB check
     businesses.py        # FR-04 to FR-06; Q-01
     services.py          # FR-08 to FR-14; Q-03, Q-04
@@ -1196,7 +1624,7 @@ SmartQueueApointmentPlatform/
     appointments.py      # FR-22 to FR-28; Q-07, Q-08, Q-11
     queues.py            # FR-29 to FR-35; Q-09, Q-10
     admin.py             # FR-07; Q-02
-    users.py             # FR-03: profile CRUD & anonymization
+    users.py             # FR-03: profile, password, anonymization; user search (FR-07)
     templates/           # Jinja2 HTML templates per blueprint
   sql/
     create_database.sql  # Database and smartqueue_app user (run once as root)
@@ -1255,13 +1683,17 @@ def execute(sql, params=None):
     finally:
         cursor.close()
 
+def like_pattern(term):   # % and _ typed by the user are matched literally
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
 def init_app(app):
     app.teardown_appcontext(close_db)
 \end{lstlisting}
 
 \needspace{4\baselineskip}\subsection*{5.3 Routes, Pages and Database Operations}
 
-\textit{\color{guidegray}Selected key routes --- full list in source files.}
+The table lists all routes of the application. \texttt{<id>} is an integer in every route.
 
 \begingroup
 \small
@@ -1270,15 +1702,41 @@ def init_app(app):
 \hline
 \rowcolor{headgray}\textbf{Route / method} & \textbf{View / page} & \textbf{FR ID / role} & \textbf{DB op / query} \\ \hline
 \endhead
-GET \path{/businesses/} & search / businesses/search.html & FR-06 / Public & SELECT (filtered) \\ \hline
+GET \path{/} & main.index / index.html & Public & -- \\ \hline
+GET \path{/health} & main.health / JSON & Public & SELECT VERSION() \\ \hline
+GET, POST \path{/auth/register} & register / auth/register.html & FR-01 / Guest & INSERT (transaction) \\ \hline
+GET, POST \path{/auth/login} & login / auth/login.html & FR-02 / Guest & SELECT \\ \hline
+POST \path{/auth/logout} & logout / redirect & FR-02 / Logged in & -- (clears the session) \\ \hline
+GET \path{/users/} & list\_users / users/list.html & FR-07 / Admin & SELECT (search + filters) \\ \hline
+GET \path{/users/<id>} & detail / users/detail.html & FR-03 / Own account, Admin & SELECT \\ \hline
+GET, POST \path{/users/<id>/edit} & edit / users/edit.html & FR-03, FR-04 / Own account, Admin & SELECT, UPDATE (transaction) \\ \hline
+POST \path{/users/<id>/password} & change\_password / redirect & FR-03 / Own account & SELECT, UPDATE \\ \hline
+POST \path{/users/<id>/delete} & delete / redirect & FR-03 / Own account, Admin & UPDATE (anonymize) \\ \hline
+GET \path{/businesses/} & search / businesses/search.html & FR-06 / Public & SELECT (name, city, category) \\ \hline
+GET \path{/businesses/mine} & mine / businesses/mine.html & FR-02, FR-04 / Owner & SELECT (scalar subqueries) \\ \hline
+GET \path{/businesses/<id>} & detail / businesses/detail.html & FR-06 / Public & SELECT \\ \hline
 GET \path{/businesses/top-rated} & top\_rated / top\_rated.html & FR-06 / Public & SELECT / Q-01 \\ \hline
 GET, POST \path{/businesses/create} & create / businesses/create.html & FR-04, FR-05 / Owner, Admin & INSERT (transaction) \\ \hline
-GET \path{/services/} & list\_services & FR-12 / Public & SELECT + filter \\ \hline
-GET \path{/services/<id>/report} & service\_report & FR-14 / Owner & Q-03, Q-04 \\ \hline
+GET, POST \path{/businesses/<id>/edit} & edit / businesses/edit.html & FR-04, FR-05 / Owner, Admin & SELECT FOR UPDATE, UPDATE \\ \hline
+POST \path{/businesses/<id>/delete} & delete / redirect & FR-04 / Owner, Admin & SELECT, DELETE / UPDATE \\ \hline
+GET \path{/businesses/<id>/services} & list\_buss\_service / services/list.html & FR-12 / Public & SELECT (filters, sort) \\ \hline
+GET \path{/services/<id>} & detail / services/detail.html & FR-13, FR-19 / Public & SELECT (JOIN, AVG) \\ \hline
+GET, POST \path{/businesses/<id>/services/create} & create\_service / services/create.html & FR-08 / Owner, Admin & INSERT \\ \hline
+GET, POST \path{/services/<id>/edit} & edit\_service / services/edit.html & FR-08 / Owner, Admin & SELECT, UPDATE \\ \hline
+POST \path{/services/<id>/toggle} & toggle\_service / redirect & FR-10 / Owner, Admin & UPDATE \\ \hline
+POST \path{/services/<id>/delete} & delete\_service / redirect & FR-08 / Owner, Admin & SELECT, DELETE / UPDATE \\ \hline
+GET, POST \path{/businesses/<id>/categories} & manage\_categories / services/categories.html & FR-09 / Owner, Admin & SELECT, INSERT \\ \hline
+POST \path{/categories/<id>/edit} & edit\_category / redirect & FR-09 / Owner, Admin & UPDATE \\ \hline
+POST \path{/categories/<id>/delete} & delete\_category / redirect & FR-09 / Owner, Admin & DELETE \\ \hline
+POST \path{/services/<id>/employees/assign} & assign\_employee / redirect & FR-11 / Owner, Admin & INSERT \\ \hline
+POST \path{/services/<id>/employees/<eid>/remove} & remove\_employee / redirect & FR-11 / Owner, Admin & DELETE \\ \hline
+GET \path{/businesses/<id>/services/report} & service\_report / services/report.html & FR-14 / Owner, Admin & Q-03, Q-04 \\ \hline
 POST \path{/businesses/<id>/employees/create} & \texttt{employees.create} & FR-15 / Owner, Admin & Two INSERTs in one transaction \\ \hline
 GET \path{/businesses/<id>/employees} & \texttt{employees.manage} & FR-15--16 / Owner, Admin & SELECT \\ \hline
 POST \path{/employees/<id>/edit-title} & \texttt{employees.edit\_title} & FR-16 / Owner, Admin & UPDATE \\ \hline
-POST \path{/employees/<id>/deactivate} & \texttt{employees.deactivate} & FR-16 / Owner, Admin & UPDATE \\ \hline
+POST \path{/employees/<id>/deactivate} & \texttt{employees.deactivate} & FR-16 / Owner, Admin & SELECT FOR UPDATE, UPDATE \\ \hline
+POST \path{/employees/<id>/reactivate} & \texttt{employees.reactivate} & FR-16 / Owner, Admin & UPDATE \\ \hline
+POST \path{/employees/<id>/delete} & \texttt{employees.delete} & FR-16 / Owner, Admin & SELECT FOR UPDATE, DELETE \\ \hline
 GET, POST \path{/employees/<id>/schedule} & \texttt{employees.schedule} & FR-17 / Owner, Admin & SELECT, INSERT \\ \hline
 POST \path{/employees/schedules/<id>/edit} & \texttt{employees.edit\_schedule} & FR-17 / Owner, Admin & UPDATE \\ \hline
 POST \path{/employees/schedules/<id>/delete} & \texttt{employees.delete\_schedule} & FR-17 / Owner, Admin & DELETE \\ \hline
@@ -1312,19 +1770,24 @@ POST \path{/queues/<id>/call-next} & call\_next / redirect & FR-33 / Employee, O
 POST \path{/queues/entries/<id>/status} & mark\_entry\_status / redirect & FR-33 / Employee, Owner, Admin & SELECT, UPDATE \\ \hline
 GET \path{/businesses/<id>/queues/stats} & statistics / queues/stats.html & FR-35 / Owner, Admin & SELECT / Q-10 \\ \hline
 GET \path{/admin/} & stats / admin/stats.html & FR-07 / Admin & SELECT / Q-02 \\ \hline
+GET \path{/admin/reply-rates} & reply\_rates / admin/reply\_rates.html & FR-28 / Admin & SELECT / Q-11 for all businesses \\ \hline
+GET \path{/admin/owners} & owners / admin/owners.html & FR-07 / Admin & SELECT \\ \hline
+POST \path{/admin/owners/<id>/verify} & verify\_owner / redirect & FR-07 / Admin & UPDATE \\ \hline
+GET \path{/admin/businesses} & businesses / admin/businesses.html & FR-07 / Admin & SELECT (search + status) \\ \hline
+POST \path{/admin/businesses/<id>/active} & set\_business\_active / redirect & FR-07 / Admin & UPDATE \\ \hline
+POST \path{/admin/users/<id>/active} & set\_user\_active / redirect & FR-07 / Admin & SELECT FOR UPDATE, UPDATE \\ \hline
+POST \path{/admin/users/<id>/role} & change\_role / redirect & FR-07 / Admin & INSERT, UPDATE (transaction) \\ \hline
 \end{longtable}
 \endgroup
 
 \needspace{4\baselineskip}\subsection*{5.4 Web Interface and Integrated Application Flow}
 
-\textit{\color{guidegray}Explain how Jinja templates, HTML forms, routes, view functions and raw SQL work together. Include labeled screenshots of the final interface and main workflows.}
+\paragraph{Authentication and Business Management Flow (Hüseyin Teke --- \texttt{app/\allowbreak auth.py}, \texttt{app/\allowbreak businesses.py}, \texttt{app/\allowbreak admin.py}).}
+A new user opens GET \path{/auth/register}, selects the \textit{Customer} or \textit{Owner} role, and submits the form. Flask validates the input, checks for duplicate e-mails, hashes the password, and commits the \texttt{users} row (plus \texttt{business\_owners} for owners) in one transaction, then redirects to GET \path{/auth/login}. After login, the signed session stores only \texttt{user\_id}; \texttt{before\_request} calls \texttt{load\_logged\_in\_user()} which re-fetches \texttt{g.user} on every request, so deactivated accounts are locked out immediately. After login each role is sent to its own home page (FR-02).
 
-\paragraph{Authentication and Business Management Flow (Hüseyin Teke --- \texttt{app/auth.py}, \texttt{app/businesses.py}, \texttt{app/admin.py}).}
-A new user opens \texttt{GET /auth/register}, selects the \textit{Customer} or \textit{Owner} role, and submits the form. Flask validates the input, checks for duplicate e-mails, hashes the password, and commits the \texttt{users} row (plus \texttt{business\_owners} for owners) in one transaction, then redirects to \texttt{GET /auth/login}. After login, the signed session stores only \texttt{user\_id}; \texttt{before\_request} calls \texttt{load\_logged\_in\_user()} which re-fetches \texttt{g.user} on every request, so deactivated accounts are locked out immediately. Admins are redirected directly to \texttt{/admin/} upon login.
+Logged-in owners (or admins) can create a business at GET \path{/businesses/create}: the form collects name, category, city, address, phone and description (the administrator also selects the owner), then POST \path{/businesses/create} inserts the business and all seven \texttt{business\_hours} rows atomically. The owner can later edit details or adjust opening hours one day at a time from GET \path{/businesses/<id>/edit}. Deactivating a business sets \texttt{is\_active = FALSE} when appointment or queue history exists; otherwise a physical \texttt{DELETE} cascades to hours, services, and employees.
 
-Logged-in owners (or admins) can create a business at \texttt{GET /businesses/create}: the form collects name, category, city, address, phone and description, then \texttt{POST /businesses/create} inserts the business and all seven \texttt{business\_hours} rows atomically. The owner can later edit details or adjust opening hours one day at a time from \texttt{GET /businesses/<id>/edit}. Deactivating a business sets \texttt{is\_active = FALSE} when appointment or queue history exists; otherwise a physical \texttt{DELETE} cascades to hours, services, and employees.
-
-The admin panel (\texttt{GET /admin/}) renders Q-02 results in three panels: a summary row of platform-wide counts (total/active users, verified/pending owners, active businesses, total appointments), a role breakdown table, and a monthly appointment trend table. Admin can also verify owners, change user roles, and activate or deactivate accounts from the same panel.
+The admin panel (GET \path{/admin/}) renders Q-02 results in three panels: a summary row of platform-wide counts (total/active users, verified/pending owners, active businesses, total appointments), a role breakdown table, and a monthly appointment trend table. From the same panel the administrator verifies owners, searches users, changes roles, and activates or deactivates accounts and businesses.
 
 \paragraph{Employee workflows (Daniel Ikeoluwa Akosile).}
 The owner directory links to the employee forms, schedules, time off and performance
@@ -1344,20 +1807,41 @@ The query orders the day's appointments by start time, then by appointment ID.
 \employeeevidence{my-schedule}{6}{The employee view shows weekly hours and today's appointments at 10:30 and 12:00 in chronological order.}
 
 \paragraph{Appointments and Reviews Flow (Yunus Kaan Öztürk).}
-From \texttt{businesses/detail.html} or \texttt{services/detail.html}, a logged-in customer clicks \textit{Book Appointment} / \textit{Book This Service}, opening \texttt{GET /appointments/book} with pre-selected business/service parameters. Selecting an employee and date runs Q-07 (\texttt{WITH RECURSIVE}) to render only free 15-minute slot buttons. Submitting a slot triggers \texttt{POST /appointments/book}, which locks the employee row, verifies all availability and overlap rules, records \texttt{booked\_price}, and redirects to \texttt{GET /appointments/} with a confirmation flash. From \textit{My Appointments}, confirmed bookings starting at least 2 hours away expose \textit{Reschedule} and \textit{Cancel} controls; once an assigned employee or business owner marks the booking \texttt{completed} on \texttt{/appointments/schedule}, the customer can write, edit, or delete a review, and the business owner can post or remove replies on \texttt{/appointments/reviews} and inspect Q-08/Q-11 metrics on \texttt{/appointments/reports}.
+From \texttt{businesses/detail.html} or \texttt{services/detail.html}, a logged-in customer clicks \textit{Book Appointment} / \textit{Book This Service}, opening GET \path{/appointments/book} with pre-selected business/service parameters. Selecting an employee and date runs Q-07 (\texttt{WITH RECURSIVE}) to render only free 15-minute slot buttons. Submitting a slot triggers POST \path{/appointments/book}, which locks the employee row, verifies all availability and overlap rules, records \texttt{booked\_price}, and redirects to GET \path{/appointments/} with a confirmation flash. From \textit{My Appointments}, confirmed bookings starting at least 2 hours away expose \textit{Reschedule} and \textit{Cancel} controls; once an assigned employee or business owner marks the booking \texttt{completed} on \path{/appointments/schedule}, the customer can write, edit, or delete a review, and the business owner can post or remove replies on \path{/appointments/reviews} and inspect Q-08/Q-11 metrics on \path{/appointments/reports}.
 
-\paragraph{Virtual Queues Flow (Kerem Kavun --- \texttt{app/queues.py}, \texttt{app/templates/queues/}).}
-From the navbar \textit{Queues} link (\texttt{/queues/}) or a business page (\textit{Virtual Queues}), guests and customers open \texttt{GET /businesses/<id>/queues}, which renders live serving tickets and waiting counts with 10-second JavaScript auto-refresh (NFR-14) while hiding other customers' personal names from public viewers (NFR-03). Logged-in customers click \textit{Join Queue \& Take Ticket}, executing the \texttt{FOR UPDATE} transaction in \texttt{join\_queue()} and redirecting to \texttt{GET /queues/entries/<id>}, where Q-09 renders their live position, people ahead, and estimated wait time alongside a \textit{Leave Queue} action (FR-32) and a \textit{My Queue Tickets} shortcut (\texttt{/queues/my-tickets}). Active staff of that business open \texttt{GET /queues/<id>/desk} to call the next lowest waiting ticket (\texttt{POST /queues/<id>/call-next}) and mark called tickets as \texttt{served} or \texttt{no\_show} (FR-33). Business owners access \textit{Manage Queues} and \textit{Queue Statistics} directly from \texttt{businesses/detail.html} or the queue header to create, edit, open/close, or safely delete daily queues (FR-29) and analyze Q-10 wait times and busiest hours with date-range filters (FR-35).
+\paragraph{Virtual Queues Flow (Kerem Kavun --- \texttt{app/\allowbreak queues.py}, \texttt{app/\allowbreak templates/\allowbreak queues/\allowbreak }).}
+From the navbar \textit{Queues} link (\path{/queues/}) or a business page (\textit{Virtual Queues}), guests and customers open GET \path{/businesses/<id>/queues}, which renders live serving tickets and waiting counts with 10-second JavaScript auto-refresh (NFR-14) while hiding other customers' personal names from public viewers (NFR-03). Logged-in customers click \textit{Join Queue \& Take Ticket}, executing the \texttt{FOR UPDATE} transaction in \texttt{join\_queue()} and redirecting to GET \path{/queues/entries/<id>}, where Q-09 renders their live position, people ahead, and estimated wait time alongside a \textit{Leave Queue} action (FR-32) and a \textit{My Queue Tickets} shortcut (\path{/queues/my-tickets}). Active staff of that business open GET \path{/queues/<id>/desk} to call the next lowest waiting ticket (POST \path{/queues/<id>/call-next}) and mark called tickets as \texttt{served} or \texttt{no\_show} (FR-33). Business owners access \textit{Manage Queues} and \textit{Queue Statistics} directly from \texttt{businesses/detail.html} or the queue header to create, edit, open/close, or safely delete daily queues (FR-29) and analyze Q-10 wait times and busiest hours with date-range filters (FR-35).
 
-\textit{\color{guidegray}[Insert remaining module workflows and UI screenshots here.]}
+\paragraph{Service Catalog Flow (Efe Karan Hacımustafaoğlu --- \texttt{app/\allowbreak services.py}, \texttt{app/\allowbreak templates/\allowbreak services/\allowbreak }).}
+A visitor opens \textit{List Services} on a business page. The filter form sends a \texttt{GET} request, \texttt{list\_buss\_service()} adds only the filled-in filters to the \texttt{SELECT}, and Jinja renders the rows. A service page shows the average rating and the employees who perform the service, and customers continue from there to booking. For the owner the same templates also show management buttons, because the view passes \texttt{can\_manage} to Jinja. The owner creates a category, adds a service to it, and assigns employees; only then does the service offer time slots, because Q-07 joins \texttt{employee\_services}. Later the owner opens the service report, sees revenue (Q-03) and idle services (Q-04), and can deactivate an idle service with one click.
+
+\paragraph{Page performance and mobile layout (NFR-04, NFR-06).}
+Each page was requested 20 times through the Flask test client on the seeded database (1,941 users, 14,059 appointments). All pages are well below the 1-second limit.
+\begin{center}
+\begin{tabular}{llrr}
+\toprule
+Page & Route & Average (ms) & Maximum (ms) \\
+\midrule
+Business search & \path{/businesses/} & 29.7 & 198.1 \\
+Search by name & \path{/businesses/?name=saloon} & 18.7 & 34.1 \\
+Top rated (Q-01) & \path{/businesses/top-rated} & 14.5 & 27.3 \\
+Service list & \path{/businesses/1/services} & 12.5 & 35.6 \\
+Service report (Q-03, Q-04) & \path{/businesses/1/services/report} & 8.9 & 16.2 \\
+User list & \path{/users/} & 18.6 & 27.5 \\
+Reviews & \path{/appointments/reviews} & 15.0 & 29.4 \\
+Platform statistics (Q-02) & \path{/admin/} & 41.2 & 83.8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\serviceevidence{mobile-360-nfr06}{6}{Service list, business page and search at a width of 360 px in Chrome. The menu collapses, the forms stack, and wide tables scroll inside the page.}
 
 \needspace{4\baselineskip}\subsection*{5.5 Authentication and Authorization}
 
-Authentication is implemented in \texttt{app/auth.py} using signed Flask sessions. Passwords are hashed with Werkzeug's \texttt{generate\_password\_hash()} (salted \texttt{scrypt} hash) and verified with \texttt{check\_password\_hash()}. After successful login, the session stores only \texttt{user\_id}; before every request, \texttt{load\_logged\_in\_user()} queries \texttt{users} to populate \texttt{g.user} (including \texttt{role} and \texttt{is\_active}) and automatically clears the session if an account has been deactivated.
+Authentication is implemented in \texttt{app/auth.py} using signed Flask sessions. Passwords are hashed with Werkzeug's \texttt{generate\_password\_hash()} (salted \texttt{scrypt} hash) and verified with \texttt{check\_password\_hash()}. After successful login, the session stores only \texttt{user\_id}; before every request, \texttt{load\_logged\_in\_user()} queries \texttt{users} to populate \texttt{g.user} (including \texttt{role} and \texttt{is\_active}) and automatically clears the session if an account or an employee record has been deactivated. After login, the \texttt{next} address is followed only if it is a path of this application. The session cookie is sent with \texttt{SameSite=Lax}, so other sites cannot submit forms in the name of a logged-in user.
 
 Role enforcement uses two decorators defined in \texttt{app/auth.py}:
 \begin{itemize}[noitemsep]
-  \item \texttt{@login\_required} --- redirects anonymous visitors to \texttt{/auth/login?next=...}
+  \item \texttt{@login\_required} --- redirects anonymous visitors to \path{/auth/login?next=...}
   \item \texttt{@roles\_required(*roles)} --- redirects anonymous visitors to login and returns HTTP 403 if \texttt{g.user["role"]} is not in the allowed set
 \end{itemize}
 
@@ -1411,7 +1895,46 @@ True Owner   POST /manage -> /update -> /delete (empty/full)  -> 302 Empty delet
 \endgroup
 \queueevidence{queue-rbac-403}{6}{HTTP 403 Forbidden returned when a logged-in customer attempts to open the owner-only queue management route (\texttt{GET /businesses/1/queues/manage}).}
 
-\textit{\color{guidegray}[Insert screenshots: login page, role-restricted access denial (403), and other module RBAC evidence.]}
+\textbf{Service routes, access by role} (status codes from the Flask test client; the other owner does not own business 1):
+\begin{center}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Route & Guest & Customer & Employee & Other owner & Owner & Admin \\
+\midrule
+GET \path{/businesses/1/services} & 200 & 200 & 200 & 200 & 200 & 200 \\
+GET \path{/services/2} & 200 & 200 & 200 & 200 & 200 & 200 \\
+GET \path{/businesses/1/services/create} & 302 & 403 & 403 & 403 & 200 & 200 \\
+GET \path{/services/2/edit} & 302 & 403 & 403 & 403 & 200 & 200 \\
+GET \path{/businesses/1/categories} & 302 & 403 & 403 & 403 & 200 & 200 \\
+GET \path{/businesses/1/services/report} & 302 & 403 & 403 & 403 & 200 & 200 \\
+POST \path{/services/2/toggle} & 302 & 403 & 403 & 403 & 302 & 302 \\
+\bottomrule
+\end{tabular}
+\end{center}
+For a guest, 302 is the redirect to the login page. For the owner and the administrator, the 302 of the \texttt{POST} is the redirect after the successful change.
+\serviceevidence{service-rbac-403}{7}{A customer who opens the service report of a business receives HTTP 403.}
+
+\textbf{Account, business and admin checks} (Flask test client, seeded database, changes rolled back afterwards):
+\begingroup\fontsize{6.6}{7.6}\selectfont
+\begin{verbatim}
+Guest     POST /auth/register     tax number of another owner  -> That tax number is already registered.
+Guest     POST /auth/login        next=https://evil.example    -> 302 to the role home page, external address ignored
+Employee  POST /auth/login        deactivated employee         -> Your account has been deactivated.
+Customer  POST /users/<own>/password   wrong current password  -> The current password is not correct.
+Customer  POST /users/<other>/password                         -> 403 Forbidden
+Customer  GET  /admin/, /admin/businesses, /users/             -> 403 Forbidden
+Owner     POST /businesses/create      owner_id of other owner -> created for the logged-in owner, sent value ignored
+Owner     POST /businesses/1/edit      close Monday, shifts exist -> Monday was not changed
+Other own.POST /businesses/1/edit                              -> 403 Forbidden
+Owner     POST /admin/businesses/1/active                      -> 403 Forbidden
+Owner     POST /employees/<id>/deactivate  booked employee     -> upcoming confirmed appointments, refused
+Admin     POST /admin/users/<id>/role  customer -> employee    -> An employee must belong to a business.
+Admin     POST /admin/users/<id>/role  owner with businesses   -> This owner still has active businesses.
+Admin     POST /users/<own>/delete                             -> Admin accounts cannot be deleted.
+Customer  POST /queues/<id>/join       queue of a past date    -> This queue is currently closed.
+\end{verbatim}
+\endgroup
 
 % ─────────────────────────────────────────────────────────────
 \section*{6. Setup Instructions, Challenges, and Report Quality [3 Points]}
@@ -1425,30 +1948,34 @@ True Owner   POST /manage -> /update -> /delete (empty/full)  -> 302 Empty delet
 git clone https://github.com/huseyinteeke/SmartQueueApointmentPlatform.git
 cd SmartQueueApointmentPlatform
 
-# 2. Install Python dependencies (or run .\setup.ps1 on Windows)
-pip install -r requirements.txt
+# 2. Create the virtual environment, install packages, create .env
+.\setup.ps1                              # Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+#   macOS / Linux:
+#   python3 -m venv .venv && source .venv/bin/activate
+#   pip install -r requirements.txt && cp .env.example .env
 
-# 3. Configure environment (copy and edit)
-cp .env.example .env
-# Edit .env: set DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, SECRET_KEY
+# 3. Choose a database password: replace change-me in sql/create_database.sql
+#    and write the same password into .env as DB_PASSWORD.
 
 # 4. Create database & application user (once as MySQL root), then create all 14 tables
 mysql -u root -p < sql/create_database.sql
 mysql -u smartqueue_app -p smartqueue < sql/schema.sql
+# PowerShell has no "<": Get-Content sql/schema.sql | mysql -u smartqueue_app -p smartqueue
 
-# 5. Populate with realistic seed data (drops previous rows safely in one transaction)
+# 5. Fill all tables with seed data (--reset deletes the existing rows first)
 python -m Dataset_insert.faker_worker --reset
 
 # 6. Start the Flask development server
 flask run
-# App available at http://127.0.0.1:5000
+# App: http://127.0.0.1:5000   Database check: http://127.0.0.1:5000/health
 \end{lstlisting}
 
 \textbf{Test accounts:} All seeded accounts share the password \texttt{Test1234!}. See \texttt{TEST\_CREDENTIALS.md} for role-specific login examples.
 
 \needspace{4\baselineskip}\subsection*{6.2 Final Data Population}
 
-Employee table counts below were measured after one run of the project seed script on an empty MySQL schema.
+All 14 tables are filled by \path{Dataset_insert/faker_worker.py}. The counts were measured with \texttt{SELECT COUNT(*)} on 21 December 2026. The numbers of appointments and queue entries change slightly with the date of the seed run, because the script creates data around the current day.
 
 \begin{longtable}{|>{\raggedright\arraybackslash}p{0.24\linewidth}|>{\raggedright\arraybackslash}p{0.26\linewidth}|>{\raggedright\arraybackslash}p{0.12\linewidth}|>{\raggedright\arraybackslash}p{0.28\linewidth}|}
 \hline
@@ -1458,16 +1985,16 @@ Employee table counts below were measured after one run of the project seed scri
 \texttt{business\_owners} & Faker companies \& unique tax IDs & 80 & \texttt{seed\_business\_owners} (66 verified, 14 pending) \\ \hline
 \texttt{businesses} & OpenStreetMap (Overpass API, ODbL) & 120 & \texttt{osm\_fetch.py} + \texttt{seed\_businesses} (20 per category across 6 cities) \\ \hline
 \texttt{business\_hours} & OSM \texttt{opening\_hours} + defaults & 840 & \texttt{seed\_business\_hours} (7 rows per business) \\ \hline
-\texttt{service\_categories} & Generated per business & \textit{[fill]} & \texttt{seed\_service\_categories} \\ \hline
-\texttt{services} & Per business, 2--5 each & \textit{[fill]} & \texttt{seed\_services} \\ \hline
+\texttt{service\_categories} & Generated per business & 360 & \texttt{seed\_services} (3 per business) \\ \hline
+\texttt{services} & Service names and prices per business type & 720 & \texttt{seed\_services} (6 per business, some inactive) \\ \hline
 \texttt{employees} & Employee users assigned per business & 360 & \texttt{seed\_employees} \\ \hline
-\texttt{employee\_services} & Valid employee--service pairs & \textit{[fill]} & \texttt{seed\_employee\_services} \\ \hline
+\texttt{employee\_services} & Valid employee--service pairs & 1,290 & \texttt{seed\_employees} (services of the employee's own business) \\ \hline
 \texttt{employee\_schedules} & Shifts within business hours & 1,800 & \texttt{seed\_schedules} \\ \hline
 \texttt{employee\_time\_off} & Upcoming vacation periods & 60 & \texttt{seed\_time\_off} \\ \hline
-\texttt{appointments} & 180 days history + 14 days future shifts & 14,189 & \texttt{seed\_appointments} (completed, confirmed, cancelled, no\_show; 0 overlaps, historical \texttt{booked\_price} snapshots) \\ \hline
+\texttt{appointments} & 180 days history + 14 days future shifts & 14,059 & \texttt{seed\_appointments} (completed, confirmed, cancelled, no\_show; 0 overlaps, historical \texttt{booked\_price} snapshots) \\ \hline
 \texttt{reviews} & Distinct completed appointments & 1,500 & \texttt{seed\_reviews} (ratings 1--5, optional comments \& owner replies; 0 invalid timestamps) \\ \hline
-\texttt{queues} & 20 businesses $\times$ 30 open days & 600 & \texttt{seed\_queues} (20 open today, 580 closed; 317 service-specific, 283 general) \\ \hline
-\texttt{queue\_entries} & Arrivals within opening hours & 8,991 & \texttt{seed\_queues} (sequential \texttt{ticket\_no}, 0 timestamp/capacity/business-mismatch violations) \\ \hline
+\texttt{queues} & 20 businesses $\times$ 30 open days & 600 & \texttt{seed\_queues} (20 open on the seed date, 580 closed; 313 service-specific, 287 general) \\ \hline
+\texttt{queue\_entries} & Arrivals within opening hours & 8,867 & \texttt{seed\_queues} (sequential \texttt{ticket\_no}, 0 timestamp/capacity/business-mismatch violations) \\ \hline
 \end{longtable}
 
 \needspace{4\baselineskip}\subsection*{6.3 Challenges and Solutions}
@@ -1482,6 +2009,7 @@ Status reversion breaking NFR-10 and review integrity & Restricted \texttt{updat
 Queue ticket uniqueness under InnoDB \texttt{REPEATABLE READ} & \texttt{before\_request} (\texttt{load\_logged\_in\_user}) opened an implicit read snapshot before \texttt{join\_queue()}, causing stale \texttt{MAX(ticket\_no)} under concurrency. Fixed by calling \texttt{db.rollback()} right before locking the parent \texttt{queues} row with \texttt{SELECT ... FOR UPDATE}, backed by \texttt{UNIQUE (queue\_id, ticket\_no)} and \texttt{buffered=True} cursors. & Verified with 20 synchronized threads racing on a \texttt{max\_capacity=15} queue (264.0\,ms): exactly 15 joined with contiguous tickets 1--15, 5 rejected as full, 0 duplicate errors (NFR-13). \\ \hline
 Queue wait-time query latency (NFR-15) & Indexed correlated subqueries in Q-09 leveraging \texttt{uq\_queue\_entries\_ticket (queue\_id, ticket\_no)} without full-table scans & Verified with 100 waiting entries across 20 live Flask requests: avg 5.51\,ms, max 9.78\,ms (requirement: $<$ 1,000\,ms). \\ \hline
 Concurrent employee availability changes & Lock the employee row with \texttt{SELECT ... FOR UPDATE} before checking shift or leave changes. & Overlaps are rejected. Shift changes that would uncover an upcoming confirmed booking are blocked. \\ \hline
+Changes that could break existing bookings (closing a day, deactivating an employee, changing a role) & The affected employee rows are locked first, then upcoming confirmed appointments and shifts are checked in the same transaction & The change is refused with a message that explains what must be resolved first. \\ \hline
 pdfLaTeX / XeLaTeX font compatibility & \texttt{iftex} package with PDFLaTeX-safe fallback fonts (\texttt{lmodern}) and Unicode punctuation declarations & Report compiles cleanly on both Overleaf and local \texttt{pdflatex}. \\ \hline
 \end{longtable}
 
@@ -1498,8 +2026,8 @@ This criterion is assessed across the entire report based on completeness, clari
 \hline
 \rowcolor{headgray}\textbf{Member / student ID} & \textbf{GitHub username} & \textbf{Tables / FR IDs} & \textbf{Implemented work / query IDs} \\ \hline
 \endhead
-Hüseyin Teke, 150230089 & huseyinteeke & users, businesses, business\_hours, business\_owners / FR-01--07 & Auth, business CRUD, admin panel, Q-01, Q-02 \\ \hline
-Efe Karan Hacımustafaoğlu, 150240313 & chiEFE06 & services, service\_categories, employee\_services / FR-08--14 & Service CRUD, categories, service reports, Q-03, Q-04 \\ \hline
+Hüseyin Teke, 150230089 & huseyinteeke & users, businesses, business\_hours, business\_owners / FR-01--07 & Registration, login and session decorators, profile and password, business CRUD and search, admin panel, Q-01, Q-02; OpenStreetMap import and user/business seed data; final cross-module checks and fixes \\ \hline
+Efe Karan Hacımustafaoğlu, 150240313 & chiEFE06 & services, service\_categories, employee\_services / FR-08--14 & Service and category CRUD, employee--service assignment, service list and detail pages, service report, Q-03, Q-04 (\path{app/services.py}, \path{sql/crud/}) \\ \hline
 Daniel Ikeoluwa Akosile, 150220936 & itu-itis23-akosile22 & employees, employee\_schedules, employee\_time\_off / FR-15--21, NFR-07--09 & Employee management, shifts, time off, booking ratings, My Schedule, Q-05, Q-06, and staff seed data. \href{https://github.com/huseyinteeke/SmartQueueApointmentPlatform/pull/12}{PR \#12}. \\ \hline
 Yunus Kaan Öztürk, 150230107 & kaanyunus-ozturk & appointments, reviews / FR-22--28, NFR-10--12 & Faker seeding (\texttt{seed\_appointments}, \texttt{seed\_reviews}); raw SQL CRUD \& complex queries (Q-07, Q-08, Q-11); Flask \texttt{app/appointments.py} (13 routes) \& 7 templates with \texttt{FOR UPDATE} locking, session RBAC, business navigation links, BCNF analysis, and 26-case RBAC/CRUD verification \\ \hline
 Kerem Kavun, 150230014 & KeremKavun & queues, queue\_entries / FR-29--35, NFR-13--15 & Faker queue seeding (\texttt{seed\_queues}: 600 queues, 8,991 entries); raw SQL CRUD (\texttt{queues.sql}, \texttt{queue\_entries.sql}) and complex queries (Q-09, Q-10); Flask \texttt{app/queues.py} (13 routes) \& 7 templates with session RBAC, guest privacy, 10s auto-refresh, \texttt{FOR UPDATE} MVCC concurrency fix, BCNF analysis, 6 live UI screenshots, 20-thread NFR-13 stress test, and 100-entry NFR-15 latency benchmark \\ \hline
@@ -1509,18 +2037,18 @@ Kerem Kavun, 150230014 & KeremKavun & queues, queue\_entries / FR-29--35, NFR-13
 \section*{8. Pre-Submission Checklist}
 
 \begin{itemize}[noitemsep]
-  \item[$\square$] The mandatory Conceptual ER Diagram (Chen/EER Notation) is complete and consistent with the final implemented database.
-  \item[$\square$] Normalization is justified for every relation; decomposition is explained where required.
-  \item[$\square$] All main CRUD operations and complex queries are documented with actual SQL and evidence.
-  \item[$\square$] Flask architecture, routes, Jinja interface and database interactions are documented.
-  \item[$\square$] Authentication and authorization are documented where applicable.
-  \item[$\square$] Setup, database creation, data population and run instructions are reproducible.
-  \item[$\square$] Python and Flask are used; no SQLite or ORM is used.
-  \item[$\square$] Significant changes, challenges and solutions are explained.
-  \item[$\square$] Individual contributions and GitHub usernames are documented. Assigned TA has repository access before the deadline.
-  \item[$\square$] Screenshots, SQL outputs and code are readable, labeled and explained.
-  \item[$\square$] Final source code and setup files are complete in GitHub; no changes or commits after the deadline.
-  \item[$\square$] All guidance text and example rows are removed, except Section 6.4.
+  \item[$\boxtimes$] The mandatory Conceptual ER Diagram (Chen/EER Notation) is complete and consistent with the final implemented database.
+  \item[$\boxtimes$] Normalization is justified for every relation; decomposition is explained where required.
+  \item[$\boxtimes$] All main CRUD operations and complex queries are documented with actual SQL and evidence.
+  \item[$\boxtimes$] Flask architecture, routes, Jinja interface and database interactions are documented.
+  \item[$\boxtimes$] Authentication and authorization are documented where applicable.
+  \item[$\boxtimes$] Setup, database creation, data population and run instructions are reproducible.
+  \item[$\boxtimes$] Python and Flask are used; no SQLite or ORM is used.
+  \item[$\boxtimes$] Significant changes, challenges and solutions are explained.
+  \item[$\boxtimes$] Individual contributions and GitHub usernames are documented. Assigned TA has repository access before the deadline.
+  \item[$\boxtimes$] Screenshots, SQL outputs and code are readable, labeled and explained.
+  \item[$\boxtimes$] Final source code and setup files are complete in GitHub; no changes or commits after the deadline.
+  \item[$\boxtimes$] All guidance text and example rows are removed, except Section 6.4.
 \end{itemize}
 
 \end{document}

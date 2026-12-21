@@ -50,6 +50,24 @@ def _execute_rowcount(sql, params=None):
         cur.close()
 
 
+def _date_arg(name, default=""):
+    """Read an optional ISO date from the query string; an invalid date is replaced with the default."""
+    value = request.args.get(name)
+    if value is None:
+        return default
+    value = value.strip()
+    if not value:
+        return ""
+    try:
+        parsed = date.fromisoformat(value)
+        if not 1900 <= parsed.year <= 9000:
+            raise ValueError
+        return parsed.isoformat()
+    except ValueError:
+        flash("Invalid date filter ignored. Use YYYY-MM-DD.", "warning")
+        return default
+
+
 def _get_available_slots(employee_id, service_id, target_date_str, exclude_appointment_id=None):
     """Q-07: Generate 15-min available slots using WITH RECURSIVE CTE."""
     sql = """
@@ -209,6 +227,8 @@ def index():
     customer_id = g.user["user_id"]
     status_filter = request.args.get("status", "").strip()
     business_filter = request.args.get("business_id", type=int)
+    date_from = _date_arg("date_from")
+    date_to = _date_arg("date_to")
 
     businesses = query("SELECT business_id, name FROM businesses WHERE is_active = TRUE ORDER BY name")
 
@@ -241,6 +261,12 @@ def index():
     if business_filter:
         sql += " AND b.business_id = %s"
         params.append(business_filter)
+    if date_from:
+        sql += " AND a.appointment_date >= %s"
+        params.append(date_from)
+    if date_to:
+        sql += " AND a.appointment_date <= %s"
+        params.append(date_to)
     sql += " ORDER BY a.appointment_date DESC, a.start_time DESC LIMIT 50"
 
     appointments = query(sql, tuple(params))
@@ -257,6 +283,8 @@ def index():
         businesses=businesses,
         selected_status=status_filter,
         selected_business_id=business_filter,
+        date_from=date_from,
+        date_to=date_to,
         appointments=appointments,
     )
 
@@ -777,15 +805,22 @@ def business_schedule():
     service_id = request.args.get("service_id", type=int)
     status_filter = request.args.get("status", "").strip()
     today = date.today().isoformat()
-    default_date = today if role == "employee" else ""
-    date_filter = request.args.get("date", default_date).strip()
+    view = "week" if request.args.get("view") == "week" else "day"
+    date_filter = _date_arg("date", today if role == "employee" else "")
+    if view == "week" and not date_filter:
+        date_filter = today
 
+    # Daily list: one date. Weekly list: Monday to Sunday of the week that contains the date (FR-25).
+    range_start = range_end = prev_date = next_date = None
     if date_filter:
-        try:
-            date.fromisoformat(date_filter)
-        except ValueError:
-            flash("Invalid date filter ignored. Use YYYY-MM-DD.", "warning")
-            date_filter = default_date
+        selected = date.fromisoformat(date_filter)
+        range_start = range_end = selected
+        if view == "week":
+            range_start = selected - timedelta(days=selected.weekday())
+            range_end = range_start + timedelta(days=6)
+        step = timedelta(days=7 if view == "week" else 1)
+        prev_date = (selected - step).isoformat()
+        next_date = (selected + step).isoformat()
 
     businesses = []
     selected_business = None
@@ -883,10 +918,9 @@ def business_schedule():
             sql += " AND a.status = %s"
             params.append(status_filter)
         if date_filter:
-            sql += " AND a.appointment_date = %s"
-            params.append(date_filter)
-        if role == "employee" and date_filter:
-            sql += " ORDER BY a.start_time, a.appointment_id"
+            sql += (" AND a.appointment_date BETWEEN %s AND %s "
+                    "ORDER BY a.appointment_date, a.start_time, a.appointment_id")
+            params += [range_start, range_end]
         else:
             sql += " ORDER BY a.appointment_date DESC, a.start_time DESC LIMIT 60"
 
@@ -906,6 +940,12 @@ def business_schedule():
         selected_service_id=service_id,
         selected_status=status_filter,
         selected_date=date_filter,
+        view=view,
+        range_start=range_start,
+        range_end=range_end,
+        prev_date=prev_date,
+        next_date=next_date,
+        day_names=DAY_NAMES,
         today=today,
         weekly_shifts=weekly_shifts,
         statuses=VALID_STATUSES,
@@ -948,8 +988,9 @@ def update_status(appointment_id):
             abort(403)
 
     redirect_kwargs = {} if role == "employee" else {"business_id": appt["business_id"]}
-    if role == "employee" and "return_date" in request.form:
-        redirect_kwargs["date"] = request.form["return_date"]
+    for field in ("date", "view"):
+        if "return_" + field in request.form:
+            redirect_kwargs[field] = request.form["return_" + field]
 
     # Only allow transitioning confirmed appointments to a terminal status
     # (prevents double-booking via re-confirming and preserves review integrity)

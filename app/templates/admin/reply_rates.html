@@ -9,7 +9,7 @@
 </div>
 
 {% if rows %}
-<table class="table table-hover table-sm">
+<div class="table-responsive"><table class="table table-hover table-sm">
     <thead class="table-light">
         <tr>
             <th>Business</th>
@@ -46,7 +46,7 @@
     </tr>
     {% endfor %}
     </tbody>
-</table>
+</table></div>
 {% else %}
 <div class="alert alert-secondary">No reviews found yet.</div>
 {% endif %}

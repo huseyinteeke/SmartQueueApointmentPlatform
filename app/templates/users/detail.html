@@ -49,7 +49,7 @@
             </div>
 
             {# FR-07: change role (admin only) #}
-            {% if g.user and g.user.role == 'admin' and u["role"] != "admin" %}
+            {% if g.user and g.user.role == 'admin' and u["role"] != "admin" and u["is_active"] %}
             <hr>
             <form method="post" action="{{ url_for('admin.change_role', user_id=u['user_id']) }}"
                   class="d-flex align-items-center gap-2 mt-2"
@@ -90,7 +90,7 @@
 
     <h5 class="mb-2">Businesses ({{ businesses | length }})</h5>
     {% if businesses %}
-    <table class="table table-hover align-middle">
+    <div class="table-responsive"><table class="table table-hover align-middle">
         <thead>
             <tr><th>#</th><th>Name</th><th>Category</th><th>City</th><th>Status</th><th></th></tr>
         </thead>
@@ -115,7 +115,7 @@
         </tr>
         {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p class="text-muted">No businesses registered.</p>
     {% endif %}
@@ -150,7 +150,7 @@
 
     <h5 class="mb-2">Assigned Services ({{ employee_services | length }})</h5>
     {% if employee_services %}
-    <table class="table table-hover align-middle">
+    <div class="table-responsive"><table class="table table-hover align-middle">
         <thead>
             <tr><th>#</th><th>Service</th><th>Duration</th><th>Price</th><th>Status</th><th></th></tr>
         </thead>
@@ -175,7 +175,7 @@
         </tr>
         {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p class="text-muted">No services assigned.</p>
     {% endif %}

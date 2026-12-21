@@ -1,6 +1,7 @@
 """Authentication: register (FR-01), login/logout (FR-02). Raw SQL only."""
 import functools
 
+import mysql.connector
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -10,6 +11,31 @@ from app.db import get_db, query
 bp = Blueprint("auth", __name__, url_prefix="/auth")
 
 
+def _may_log_in(user):
+    """False for deactivated accounts and for employees deactivated by their business (FR-16)."""
+    if not user["is_active"]:
+        return False
+    return not (user["role"] == "employee" and user["employee_active"] == 0)
+
+
+def _safe_next_url(value):
+    """Accept only local paths as redirect target, so a login link cannot lead to another site."""
+    value = (value or "").strip()
+    if value.startswith("/") and not value.startswith("//") and "\\" not in value:
+        return value
+    return ""
+
+
+def home_url(role):
+    """Role-based home page after login (FR-02)."""
+    return url_for({
+        "admin": "admin.stats",
+        "owner": "businesses.mine",
+        "employee": "appointments.business_schedule",
+        "customer": "appointments.index",
+    }.get(role, "main.index"))
+
+
 def load_logged_in_user():
     """Load the logged-in user into g.user before every request."""
     user_id = session.get("user_id")
@@ -17,11 +43,13 @@ def load_logged_in_user():
         g.user = None
     else:
         g.user = query(
-            "SELECT user_id, full_name, email, role, is_active "
-            "FROM users WHERE user_id = %s",
+            "SELECT u.user_id, u.full_name, u.email, u.role, u.is_active, "
+            "       e.is_active AS employee_active "
+            "FROM users u LEFT JOIN employees e ON e.user_id = u.user_id "
+            "WHERE u.user_id = %s",
             (user_id,), one=True)
-        # auto-clear session if the account was deactivated
-        if g.user and not g.user["is_active"]:
+        # auto-clear session if the account or the employee record was deactivated
+        if g.user is None or not _may_log_in(g.user):
             session.clear()
             g.user = None
 
@@ -57,7 +85,7 @@ def roles_required(*roles):
 @bp.route("/register", methods=["GET", "POST"])
 def register():
     if g.user:
-        return redirect(url_for("main.index"))
+        return redirect(home_url(g.user["role"]))
 
     if request.method == "POST":
         full_name     = request.form.get("full_name", "").strip()
@@ -69,20 +97,29 @@ def register():
         tax_number    = request.form.get("tax_number", "").strip() or None
 
         errors = []
-        if not full_name:
-            errors.append("Full name is required.")
-        if not email or "@" not in email:
-            errors.append("A valid e-mail address is required.")
+        if not full_name or len(full_name) > 100:
+            errors.append("Full name is required and can be at most 100 characters.")
+        if "@" not in email or len(email) > 120:
+            errors.append("Enter a valid e-mail address of at most 120 characters.")
+        if phone and len(phone) > 20:
+            errors.append("Phone number can be at most 20 characters.")
         if len(password) < 8:
             errors.append("Password must be at least 8 characters.")
         if role not in ("customer", "owner"):
             errors.append("Invalid role selected.")
         if role == "owner" and not company_title:
             errors.append("Company title is required for owner accounts.")
+        if role == "owner" and company_title and len(company_title) > 150:
+            errors.append("Company title can be at most 150 characters.")
+        if role == "owner" and tax_number and len(tax_number) > 20:
+            errors.append("Tax number can be at most 20 characters.")
 
         if not errors:
             if query("SELECT user_id FROM users WHERE email = %s", (email,), one=True):
                 errors.append("That e-mail address is already registered.")
+            if role == "owner" and tax_number and query(
+                    "SELECT owner_id FROM business_owners WHERE tax_number = %s", (tax_number,), one=True):
+                errors.append("That tax number is already registered.")
 
         if errors:
             for e in errors:
@@ -104,6 +141,12 @@ def register():
                     "VALUES (%s, %s, %s)",
                     (user_id, company_title, tax_number))
             db.commit()
+        except mysql.connector.IntegrityError as error:
+            db.rollback()
+            if error.errno != 1062:
+                raise
+            flash("That e-mail address or tax number is already registered.", "danger")
+            return render_template("auth/register.html", form=request.form)
         except Exception:
             db.rollback()
             raise
@@ -121,23 +164,25 @@ def register():
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if g.user:
-        return redirect(url_for("main.index"))
+        return redirect(home_url(g.user["role"]))
 
     if request.method == "POST":
         email    = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
-        next_url = request.form.get("next", "").strip() or url_for("main.index")
+        next_url = _safe_next_url(request.form.get("next"))
 
         user = query(
-            "SELECT user_id, full_name, password_hash, role, is_active "
-            "FROM users WHERE email = %s",
+            "SELECT u.user_id, u.full_name, u.password_hash, u.role, u.is_active, "
+            "       e.is_active AS employee_active "
+            "FROM users u LEFT JOIN employees e ON e.user_id = u.user_id "
+            "WHERE u.email = %s",
             (email,), one=True)
 
         if user is None or not check_password_hash(user["password_hash"], password):
             flash("Invalid e-mail or password.", "danger")
             return render_template("auth/login.html", form=request.form, next=next_url)
 
-        if not user["is_active"]:
+        if not _may_log_in(user):
             flash("Your account has been deactivated. Contact support.", "danger")
             return render_template("auth/login.html", form=request.form, next=next_url)
 
@@ -145,12 +190,9 @@ def login():
         session["user_id"] = user["user_id"]
         flash(f"Welcome back, {user['full_name']}!", "success")
 
-        # Admin goes straight to the dashboard
-        if user["role"] == "admin":
-            return redirect(url_for("admin.stats"))
-        return redirect(next_url)
+        return redirect(next_url or home_url(user["role"]))
 
-    next_url = request.args.get("next", "")
+    next_url = _safe_next_url(request.args.get("next"))
     return render_template("auth/login.html", form={}, next=next_url)
 
 

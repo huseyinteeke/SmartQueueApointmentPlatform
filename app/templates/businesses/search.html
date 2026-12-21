@@ -6,33 +6,39 @@
 <div class="container">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h3 class="mb-0">Search for Businesses</h3>
+        {% if g.user and g.user.role in ('owner', 'admin') %}
         <a href="{{ url_for('businesses.create') }}" class="btn btn-outline-primary">New business</a>
+        {% endif %}
     </div>
-    <form method="get" action="{{ url_for('businesses.search') }}" class="row">
-        <div class="col-6">
-            <select class="form-select" name="city">
+    <form method="get" action="{{ url_for('businesses.search') }}" class="row g-2">
+        <div class="col-md-5">
+            <input class="form-control" type="search" name="name" value="{{ name }}" placeholder="Business name"
+                   aria-label="Business name">
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" name="city" aria-label="City">
                 <option value="">All cities</option>
                 {% for c in cities %}
                     <option value="{{ c }}" {% if c == city %}selected{% endif %}>{{ c }}</option>
                 {% endfor %}
             </select>
         </div>
-        <div class="col-5">
-            <select class="form-select" name="category">
+        <div class="col-md-3">
+            <select class="form-select" name="category" aria-label="Category">
                 <option value="">All categories</option>
                 {% for c,l in categories.items() %}
                     <option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ l }}</option>
                 {% endfor %}
             </select>
         </div>
-        <div class="col-1">
+        <div class="col-md-1">
             <button type="submit" class="btn btn-primary">Search</button>
         </div>
     </form>
 </div>
 <div class="container mt-5">
     {% if businesses %}
-        <table class="table table-hover">
+        <div class="table-responsive"><table class="table table-hover">
             <thead>
                 <tr>
                   <th scope="col">#</th>
@@ -55,7 +61,7 @@
                     </tr>
             {% endfor %}
             </tbody>
-        </table>
+        </table></div>
     {% else %}
         <div class="alert alert-secondary">No businesses found.</div>
     {% endif %}

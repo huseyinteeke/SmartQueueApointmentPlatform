@@ -1,7 +1,37 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 class="mb-3">Smart Queue &amp; Appointment Platform</h1>
-<p class="lead">Book appointments and join virtual queues at salons, repair shops and service centers.</p>
-<p class="text-muted">The project is under development.</p>
+<div class="py-4">
+    <h1 class="mb-3">Smart Queue &amp; Appointment Platform</h1>
+    <p class="lead">Book appointments and join virtual queues at salons, repair shops and service centers.</p>
+    <form method="get" action="{{ url_for('businesses.search') }}" class="row g-2 my-4">
+        <div class="col-md-6">
+            <input class="form-control form-control-lg" type="search" name="name" placeholder="Search a business by name"
+                   aria-label="Business name">
+        </div>
+        <div class="col-auto"><button class="btn btn-primary btn-lg">Search</button></div>
+    </form>
+</div>
+
+<div class="row row-cols-1 row-cols-md-3 g-3">
+    {% for title, text, endpoint, label in [
+        ('Find a business', 'Search by name, city and category, then compare services, prices and opening hours.', 'businesses.search', 'Browse businesses'),
+        ('Top rated', 'See the best rated businesses of a city, based on reviews of completed appointments.', 'businesses.top_rated', 'See ratings'),
+        ('Virtual queues', 'Take a ticket online and follow your position and estimated waiting time.', 'queues.index', 'Open queues')] %}
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-body d-flex flex-column">
+                <h2 class="h5">{{ title }}</h2>
+                <p class="text-muted flex-grow-1">{{ text }}</p>
+                <div><a class="btn btn-outline-primary" href="{{ url_for(endpoint) }}">{{ label }}</a></div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if not g.user %}
+<p class="mt-4 mb-0">New here? <a href="{{ url_for('auth.register') }}">Create an account</a> as a customer or a business owner,
+    or <a href="{{ url_for('auth.login') }}">log in</a>.</p>
+{% endif %}
 {% endblock %}

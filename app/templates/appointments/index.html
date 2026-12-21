@@ -14,9 +14,9 @@
 </div>
 
 <form method="get" class="row g-2 align-items-end mb-4 p-3 bg-light border rounded">
-    <div class="col-md-5">
-        <label class="form-label">Business</label>
-        <select name="business_id" class="form-select">
+    <div class="col-md-4">
+        <label class="form-label" for="f-business">Business</label>
+        <select id="f-business" name="business_id" class="form-select">
             <option value="">All businesses</option>
             {% for b in businesses %}
                 <option value="{{ b.business_id }}" {% if b.business_id == selected_business_id %}selected{% endif %}>
@@ -25,14 +25,22 @@
             {% endfor %}
         </select>
     </div>
-    <div class="col-md-5">
-        <label class="form-label">Status</label>
-        <select name="status" class="form-select">
+    <div class="col-md-2">
+        <label class="form-label" for="f-status">Status</label>
+        <select id="f-status" name="status" class="form-select">
             <option value="">All statuses</option>
             {% for st in ['confirmed', 'completed', 'no_show', 'cancelled'] %}
                 <option value="{{ st }}" {% if st == selected_status %}selected{% endif %}>{{ st }}</option>
             {% endfor %}
         </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label" for="f-from">From</label>
+        <input type="date" id="f-from" name="date_from" class="form-control" value="{{ date_from }}">
+    </div>
+    <div class="col-md-2">
+        <label class="form-label" for="f-to">To</label>
+        <input type="date" id="f-to" name="date_to" class="form-control" value="{{ date_to }}">
     </div>
     <div class="col-md-2">
         <button type="submit" class="btn btn-dark w-100">Filter</button>

@@ -4,7 +4,8 @@
 
 {% block content %}
 <div class="container mt-4">
-    <h3 class="mb-3">Top Rated Businesses <span class="badge bg-secondary"></span></h3>
+    <h3 class="mb-3">Top Rated Businesses</h3>
+    <p class="text-muted">Businesses with at least 5 reviews, ordered by average rating.</p>
 
     <form method="get" class="row mb-4">
         <div class="col-5">
@@ -30,7 +31,7 @@
 
     {% if city and category %}
         {% if results %}
-        <table class="table table-hover">
+        <div class="table-responsive"><table class="table table-hover">
             <thead>
                 <tr>
                     <th>#</th>
@@ -56,9 +57,9 @@
             </tr>
             {% endfor %}
             </tbody>
-        </table>
+        </table></div>
         {% else %}
-        <div class="alert alert-secondary">No businesses with reviews found for <strong>{{ categories[category] }}</strong> in <strong>{{ city }}</strong>.</div>
+        <div class="alert alert-secondary">No businesses with at least 5 reviews found for <strong>{{ categories[category] }}</strong> in <strong>{{ city }}</strong>.</div>
         {% endif %}
     {% else %}
     <div class="alert alert-info">Select a city and category to see results.</div>

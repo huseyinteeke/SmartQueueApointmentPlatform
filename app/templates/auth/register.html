@@ -9,13 +9,13 @@
 
       <div class="mb-3">
         <label for="full_name" class="form-label">Full name</label>
-        <input type="text" id="full_name" name="full_name" class="form-control"
+        <input type="text" id="full_name" name="full_name" maxlength="100" class="form-control"
                value="{{ form.get('full_name', '') }}" required>
       </div>
 
       <div class="mb-3">
         <label for="email" class="form-label">E-mail</label>
-        <input type="email" id="email" name="email" class="form-control"
+        <input type="email" id="email" name="email" maxlength="120" class="form-control"
                value="{{ form.get('email', '') }}" required>
       </div>
 
@@ -27,7 +27,7 @@
 
       <div class="mb-3">
         <label for="phone" class="form-label">Phone <small class="text-muted">(optional)</small></label>
-        <input type="text" id="phone" name="phone" class="form-control"
+        <input type="text" id="phone" name="phone" maxlength="20" class="form-control"
                value="{{ form.get('phone', '') }}">
       </div>
 
@@ -50,12 +50,12 @@
       <div id="ownerFields" class="{% if form.get('role') != 'owner' %}d-none{% endif %}">
         <div class="mb-3">
           <label for="company_title" class="form-label">Company title</label>
-          <input type="text" id="company_title" name="company_title" class="form-control"
+          <input type="text" id="company_title" name="company_title" maxlength="150" class="form-control"
                  value="{{ form.get('company_title', '') }}">
         </div>
         <div class="mb-3">
           <label for="tax_number" class="form-label">Tax number <small class="text-muted">(optional)</small></label>
-          <input type="text" id="tax_number" name="tax_number" class="form-control"
+          <input type="text" id="tax_number" name="tax_number" maxlength="20" class="form-control"
                  value="{{ form.get('tax_number', '') }}">
         </div>
       </div>

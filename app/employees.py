@@ -80,6 +80,16 @@ def _lock_employee(employee_id):
         cursor.close()
 
 
+def has_upcoming_appointments(cursor, employee_id):
+    """True if the employee still has confirmed appointments that have not ended yet."""
+    cursor.execute(
+        "SELECT 1 FROM appointments WHERE employee_id = %s AND status = 'confirmed' "
+        "AND appointment_date >= CURRENT_DATE "
+        "AND TIMESTAMP(appointment_date, end_time) > CURRENT_TIMESTAMP LIMIT 1 FOR UPDATE",
+        (employee_id,))
+    return cursor.fetchone() is not None
+
+
 def _form_date(value):
     try:
         parsed = date.fromisoformat(value)
@@ -166,7 +176,7 @@ def create(business_id):
     return render_template("employees/create.html", b=business, form={})
 
 
-# ── FR-15 / FR-16: List employees + edit job title ────────────────────────────
+# ── FR-15 / FR-16: List, edit title, (de)activate, remove ────────────────────────────
 
 @bp.route("/businesses/<int:business_id>/employees")
 @roles_required("owner", "admin")
@@ -174,7 +184,8 @@ def manage(business_id):
     business = _require_managed_business(business_id)
     emps = query(
         "SELECT e.employee_id, e.job_title, e.hire_date, e.is_active, "
-        "       u.full_name, u.email, u.phone "
+        "       u.full_name, u.email, u.phone, "
+        "       EXISTS (SELECT 1 FROM appointments a WHERE a.employee_id = e.employee_id) AS has_history "
         "FROM employees e JOIN users u ON u.user_id = e.user_id "
         "WHERE e.business_id = %s ORDER BY u.full_name",
         (business_id,))
@@ -199,8 +210,45 @@ def edit_title(employee_id):
 @roles_required("owner", "admin")
 def deactivate(employee_id):
     emp, business = _require_managed_employee(employee_id)
-    execute("UPDATE employees SET is_active = FALSE WHERE employee_id = %s", (employee_id,))
-    flash(f"{emp['full_name']} deactivated.", "warning")
+    with _lock_employee(employee_id) as cursor:
+        if has_upcoming_appointments(cursor, employee_id):
+            flash(f"{emp['full_name']} has upcoming confirmed appointments. "
+                  "Reschedule or cancel them before deactivating.", "danger")
+        else:
+            cursor.execute("UPDATE employees SET is_active = FALSE WHERE employee_id = %s", (employee_id,))
+            flash(f"{emp['full_name']} deactivated.", "warning")
+    return redirect(url_for("employees.manage", business_id=business["business_id"]))
+
+
+@bp.route("/employees/<int:employee_id>/reactivate", methods=["POST"])
+@roles_required("owner", "admin")
+def reactivate(employee_id):
+    emp, business = _require_managed_employee(employee_id)
+    account = query("SELECT role, is_active FROM users WHERE user_id = %s", (emp["user_id"],), one=True)
+    if account["role"] != "employee" or not account["is_active"]:
+        flash("The user account of this employee is closed, so the employee cannot be reactivated.", "danger")
+    else:
+        execute("UPDATE employees SET is_active = TRUE WHERE employee_id = %s", (employee_id,))
+        flash(f"{emp['full_name']} reactivated.", "success")
+    return redirect(url_for("employees.manage", business_id=business["business_id"]))
+
+
+@bp.route("/employees/<int:employee_id>/delete", methods=["POST"])
+@roles_required("owner", "admin")
+def delete(employee_id):
+    """Remove a staff record without appointment history and close its login account (FR-16)."""
+    emp, business = _require_managed_employee(employee_id)
+    with _lock_employee(employee_id) as cursor:
+        cursor.execute("SELECT 1 FROM appointments WHERE employee_id = %s LIMIT 1 FOR UPDATE", (employee_id,))
+        if cursor.fetchone():
+            flash(f"{emp['full_name']} has appointment history and cannot be removed. "
+                  "Deactivate the employee instead.", "danger")
+        else:
+            # assignments, shifts and time off are removed with ON DELETE CASCADE
+            cursor.execute("DELETE FROM employees WHERE employee_id = %s", (employee_id,))
+            cursor.execute("UPDATE users SET is_active = FALSE WHERE user_id = %s AND role = 'employee'",
+                           (emp["user_id"],))
+            flash(f"{emp['full_name']} removed.", "success")
     return redirect(url_for("employees.manage", business_id=business["business_id"]))
 
 
@@ -372,6 +420,7 @@ def time_off(employee_id):
         start_date = _form_date(request.form.get("start_date", "").strip())
         end_date = _form_date(request.form.get("end_date", "").strip())
         reason     = request.form.get("reason", "vacation").strip()
+        note       = request.form.get("note", "").strip() or None
 
         if start_date is None or end_date is None:
             flash("Enter valid start and end dates.", "danger")
@@ -379,6 +428,8 @@ def time_off(employee_id):
             flash("End date must be on or after start date.", "danger")
         elif reason not in ("vacation", "sick", "other"):
             flash("Select a valid reason.", "danger")
+        elif note and len(note) > 255:
+            flash("Note can be at most 255 characters.", "danger")
         else:
             with _lock_employee(employee_id) as cursor:
                 cursor.execute(
@@ -398,9 +449,9 @@ def time_off(employee_id):
                     flash("Employee has confirmed appointments in this period.", "danger")
                 else:
                     cursor.execute(
-                        "INSERT INTO employee_time_off (employee_id, start_date, end_date, reason) "
-                        "VALUES (%s, %s, %s, %s)",
-                        (employee_id, start_date, end_date, reason),
+                        "INSERT INTO employee_time_off (employee_id, start_date, end_date, reason, note) "
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (employee_id, start_date, end_date, reason, note),
                     )
                     flash("Time off recorded.", "success")
                     return redirect(url_for("employees.time_off", employee_id=employee_id))

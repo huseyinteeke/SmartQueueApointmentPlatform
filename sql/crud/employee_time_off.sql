@@ -33,8 +33,8 @@ WHERE employee_id = @employee_id
   AND end_date >= @start_date;
 
 -- Add leave only for the owner's employee and if the dates are free.
-INSERT INTO employee_time_off (employee_id, start_date, end_date, reason)
-SELECT e.employee_id, @start_date, @end_date, 'vacation'
+INSERT INTO employee_time_off (employee_id, start_date, end_date, reason, note)
+SELECT e.employee_id, @start_date, @end_date, 'vacation', 'Family trip'
 FROM employees AS e
 JOIN businesses AS b ON b.business_id = e.business_id
 JOIN business_owners AS o ON o.owner_id = b.owner_id
@@ -55,7 +55,7 @@ SET @time_off_id = IF(@rows_added = 1, LAST_INSERT_ID(), NULL);
 
 SELECT @rows_added AS periods_added;
 
-SELECT time_off_id, employee_id, start_date, end_date, reason
+SELECT time_off_id, employee_id, start_date, end_date, reason, note
 FROM employee_time_off
 WHERE time_off_id = @time_off_id;
 

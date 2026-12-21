@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Businesses - Admin - Smart Queue{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('admin.stats') }}" class="btn btn-outline-secondary mb-3">&larr; Platform statistics</a>
+<h1 class="h3 mb-3">Manage businesses</h1>
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-5">
+        <input class="form-control" type="search" name="q" value="{{ search }}" placeholder="Business or owner name"
+               aria-label="Business or owner name">
+    </div>
+    <div class="col-md-3">
+        <select class="form-select" name="status" aria-label="Status">
+            {% for key, label in [('all', 'All statuses'), ('active', 'Active'), ('inactive', 'Inactive')] %}
+            <option value="{{ key }}" {{ 'selected' if status == key }}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-primary">Search</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('admin.businesses') }}">Clear</a>
+    </div>
+</form>
+
+{% if businesses %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-light">
+            <tr><th>#</th><th>Business</th><th>Category</th><th>City</th><th>Owner</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for b in businesses %}
+        <tr>
+            <td class="text-muted">{{ b.business_id }}</td>
+            <td><a href="{{ url_for('businesses.detail', business_id=b.business_id) }}">{{ b.name }}</a></td>
+            <td>{{ categories[b.category] }}</td>
+            <td>{{ b.city }}</td>
+            <td><a href="{{ url_for('users.detail', user_id=b.owner_user_id) }}">{{ b.owner_name }}</a>
+                {% if not b.is_verified %}<span class="badge text-bg-warning">Unverified</span>{% endif %}</td>
+            <td>{% if b.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+            <td class="text-end">
+                <form method="post" action="{{ url_for('admin.set_business_active', business_id=b.business_id) }}"
+                      onsubmit="return confirm('{{ 'Deactivate' if b.is_active else 'Reactivate' }} this business?');">
+                    <input type="hidden" name="active" value="{{ 0 if b.is_active else 1 }}">
+                    <input type="hidden" name="q" value="{{ search }}">
+                    <input type="hidden" name="status" value="{{ status }}">
+                    <button class="btn btn-sm {{ 'btn-outline-danger' if b.is_active else 'btn-outline-success' }}">
+                        {{ 'Deactivate' if b.is_active else 'Reactivate' }}</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+<p class="text-muted small">{{ businesses | length }} business(es) found.</p>
+{% else %}
+<div class="alert alert-secondary">No businesses found.</div>
+{% endif %}
+{% endblock %}

@@ -53,7 +53,7 @@
     <p class="text-muted">No weekly shifts have been assigned.</p>
     {% endif %}
 </section>
-<h2 class="h5">{{ "Today's Appointments" if selected_date == today else "Assigned Appointments" }}</h2>
+<h2 class="h5">{{ "Today's Appointments" if selected_date == today and view == 'day' else "Assigned Appointments" }}</h2>
 {% endif %}
 <form method="get" class="row g-2 align-items-end p-3 bg-light border rounded mb-4">
     {% if not is_employee %}
@@ -97,6 +97,13 @@
         </select>
     </div>
     <div class="col-md-2">
+        <label class="form-label" for="schedule-view">List</label>
+        <select id="schedule-view" name="view" class="form-select">
+            <option value="day" {% if view == 'day' %}selected{% endif %}>Daily</option>
+            <option value="week" {% if view == 'week' %}selected{% endif %}>Weekly</option>
+        </select>
+    </div>
+    <div class="col-md-2">
         <label class="form-label" for="schedule-date">Date</label>
         <input type="date" id="schedule-date" name="date" class="form-control" value="{{ selected_date }}">
     </div>
@@ -104,6 +111,18 @@
         <button type="submit" class="btn btn-dark w-100">Go</button>
     </div>
 </form>
+
+{% if selected_date %}
+{% macro nav(d, label) %}
+<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('appointments.business_schedule', business_id=selected_business.business_id, employee_id=(None if is_employee else selected_employee_id), service_id=selected_service_id, status=selected_status or None, view=view, date=d) }}">{{ label }}</a>
+{% endmacro %}
+<div class="d-flex align-items-center gap-2 mb-3">
+    {{ nav(prev_date, 'Previous') }}
+    <strong>{{ day_names[range_start.weekday()] }} {{ range_start }}{% if view == 'week' %} &ndash; {{ day_names[6] }} {{ range_end }}{% endif %}</strong>
+    {{ nav(next_date, 'Next') }}
+    <span class="text-muted small">{{ appointments | length }} appointment(s)</span>
+</div>
+{% endif %}
 
 {% if appointments %}
 <div class="table-responsive">
@@ -123,7 +142,7 @@
             {% for a in appointments %}
             <tr>
                 <td>#{{ a.appointment_id }}</td>
-                <td>{{ a.appointment_date }}<br><small class="text-muted">{{ a.start_str }} – {{ a.end_str }}</small></td>
+                <td>{{ day_names[a.appointment_date.weekday()] }}, {{ a.appointment_date }}<br><small class="text-muted">{{ a.start_str }} – {{ a.end_str }}</small></td>
                 <td>{{ a.customer_name }}</td>
                 <td>{{ a.employee_name }}</td>
                 <td>{{ a.service_name }}</td>
@@ -131,9 +150,8 @@
                 <td>
                     {% if a.status == 'confirmed' %}
                     <form method="post" action="{{ url_for('appointments.update_status', appointment_id=a.appointment_id) }}" class="d-flex gap-1">
-                        {% if is_employee %}
                         <input type="hidden" name="return_date" value="{{ selected_date }}">
-                        {% endif %}
+                        <input type="hidden" name="return_view" value="{{ view }}">
                         <select name="status" class="form-select form-select-sm" style="width: 130px;">
                             {% for st in final_statuses %}
                                 <option value="{{ st }}">{{ st }}</option>

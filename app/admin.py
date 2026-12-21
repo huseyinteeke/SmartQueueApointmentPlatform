@@ -1,8 +1,11 @@
 """Admin panel (FR-07): platform statistics (Q-02), owner verification, account activation. Raw SQL only."""
+import mysql.connector
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from app.auth import roles_required
-from app.db import execute, query
+from app.businesses import CATEGORY_LABELS
+from app.db import execute, get_db, like_pattern, query
+from app.employees import has_upcoming_appointments
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -116,6 +119,43 @@ def verify_owner(owner_id):
     return redirect(url_for("admin.owners", status=request.form.get("status", "pending")))
 
 
+@bp.route("/businesses")
+@roles_required("admin")
+def businesses():
+    """FR-07: all businesses, including inactive ones; search by business or owner name."""
+    search = request.args.get("q", "").strip()
+    status = request.args.get("status", "all")
+    sql = ("SELECT b.business_id, b.name, b.category, b.city, b.is_active, "
+           "       u.user_id AS owner_user_id, u.full_name AS owner_name, o.is_verified "
+           "FROM businesses b "
+           "JOIN business_owners o ON o.owner_id = b.owner_id "
+           "JOIN users u ON u.user_id = o.user_id WHERE 1=1")
+    params = []
+    if search:
+        sql += " AND (b.name LIKE %s OR u.full_name LIKE %s)"
+        params += [like_pattern(search)] * 2
+    if status in ("active", "inactive"):
+        sql += " AND b.is_active = %s"
+        params.append(status == "active")
+    sql += " ORDER BY b.is_active, b.name"
+    return render_template("admin/businesses.html", businesses=query(sql, params),
+                           categories=CATEGORY_LABELS, search=search, status=status)
+
+
+@bp.route("/businesses/<int:business_id>/active", methods=["POST"])
+@roles_required("admin")
+def set_business_active(business_id):
+    """FR-07: the admin deactivates or reactivates a business."""
+    business = query("SELECT business_id, name FROM businesses WHERE business_id = %s", (business_id,), one=True)
+    if business is None:
+        abort(404)
+    active = request.form.get("active") == "1"
+    execute("UPDATE businesses SET is_active = %s WHERE business_id = %s", (active, business_id))
+    flash(f"'{business['name']}' {'reactivated' if active else 'deactivated'}.", "success")
+    return redirect(url_for("admin.businesses", q=request.form.get("q", ""),
+                            status=request.form.get("status", "all")))
+
+
 @bp.route("/users/<int:user_id>/active", methods=["POST"])
 @roles_required("admin")
 def set_user_active(user_id):
@@ -131,16 +171,66 @@ def set_user_active(user_id):
         return redirect(url_for("users.detail", user_id=user_id))
 
     active = request.form.get("active") == "1"
-    execute("UPDATE users SET is_active = %s WHERE user_id = %s", (active, user_id))
-    flash("Account reactivated." if active else "Account deactivated.", "success")
+    db = get_db()
+    cur = db.cursor(buffered=True)
+    try:
+        if not active and _employee_is_booked(cur, user_id):
+            db.rollback()
+            flash("This employee has upcoming confirmed appointments. "
+                  "They must be rescheduled or cancelled first.", "danger")
+        else:
+            cur.execute("UPDATE users SET is_active = %s WHERE user_id = %s", (active, user_id))
+            db.commit()
+            flash("Account reactivated." if active else "Account deactivated.", "success")
+    except mysql.connector.Error:
+        db.rollback()
+        raise
+    finally:
+        cur.close()
     return redirect(url_for("users.detail", user_id=user_id))
+
+
+def _employee_is_booked(cursor, user_id):
+    """Lock the employee row of this user, if any, and check for upcoming confirmed appointments."""
+    cursor.execute("SELECT employee_id FROM employees WHERE user_id = %s FOR UPDATE", (user_id,))
+    employee = cursor.fetchone()
+    return employee is not None and has_upcoming_appointments(cursor, employee[0])
+
+
+def _role_change_error(cursor, user, new_role):
+    """Return why the role cannot change, or None. Keeps users, owners and employees consistent."""
+    user_id = user["user_id"]
+    if user["role"] == "admin":
+        return "The role of an admin account cannot be changed here."
+    if not user["is_active"]:
+        return "Reactivate the account before changing its role."
+    if user["role"] == "owner":
+        cursor.execute(
+            "SELECT 1 FROM businesses b JOIN business_owners o ON o.owner_id = b.owner_id "
+            "WHERE o.user_id = %s AND b.is_active = TRUE LIMIT 1", (user_id,))
+        if cursor.fetchone():
+            return "This owner still has active businesses. Deactivate them first."
+    if user["role"] == "employee" and _employee_is_booked(cursor, user_id):
+        return "This employee has upcoming confirmed appointments."
+    if user["role"] == "customer":
+        cursor.execute(
+            "SELECT 1 FROM appointments WHERE customer_id = %s AND status = 'confirmed' "
+            "AND TIMESTAMP(appointment_date, start_time) > CURRENT_TIMESTAMP LIMIT 1", (user_id,))
+        if cursor.fetchone():
+            return "This customer has upcoming confirmed appointments."
+    if new_role == "employee":
+        cursor.execute("SELECT 1 FROM employees WHERE user_id = %s", (user_id,))
+        if cursor.fetchone() is None:
+            return ("An employee must belong to a business. "
+                    "Add the employee on the Manage Employees page of the business.")
+    return None
 
 
 @bp.route("/users/<int:user_id>/role", methods=["POST"])
 @roles_required("admin")
 def change_role(user_id):
-    """FR-07: the admin changes a user's role."""
-    user = query("SELECT user_id, role FROM users WHERE user_id = %s", (user_id,), one=True)
+    """FR-07: the admin changes a user's role together with the matching owner or employee record."""
+    user = query("SELECT user_id, role, is_active FROM users WHERE user_id = %s", (user_id,), one=True)
     if user is None:
         abort(404)
 
@@ -153,12 +243,27 @@ def change_role(user_id):
         flash("User already has that role.", "info")
         return redirect(url_for("users.detail", user_id=user_id))
 
-    # Promote to owner: also create business_owners row if missing
-    if new_role == "owner":
-        existing = query("SELECT owner_id FROM business_owners WHERE user_id = %s", (user_id,), one=True)
-        if not existing:
-            execute("INSERT INTO business_owners (user_id) VALUES (%s)", (user_id,))
-
-    execute("UPDATE users SET role = %s WHERE user_id = %s", (new_role, user_id))
-    flash(f"Role changed to '{new_role}'.", "success")
+    db = get_db()
+    cur = db.cursor(buffered=True)
+    try:
+        error = _role_change_error(cur, user, new_role)
+        if error:
+            db.rollback()
+            flash(error, "danger")
+        else:
+            if new_role == "owner":
+                # keep an existing owner profile, otherwise create an empty one
+                cur.execute("SELECT owner_id FROM business_owners WHERE user_id = %s", (user_id,))
+                if cur.fetchone() is None:
+                    cur.execute("INSERT INTO business_owners (user_id) VALUES (%s)", (user_id,))
+            cur.execute("UPDATE employees SET is_active = %s WHERE user_id = %s",
+                        (new_role == "employee", user_id))
+            cur.execute("UPDATE users SET role = %s WHERE user_id = %s", (new_role, user_id))
+            db.commit()
+            flash(f"Role changed to '{new_role}'.", "success")
+    except mysql.connector.Error:
+        db.rollback()
+        raise
+    finally:
+        cur.close()
     return redirect(url_for("users.detail", user_id=user_id))

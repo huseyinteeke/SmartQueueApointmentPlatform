@@ -30,6 +30,11 @@
                         <a class="nav-link" href="{{ url_for('appointments.index') }}">{{ 'My Schedule' if g.user.role == 'employee' else 'Appointments' }}</a>
                     </li>
                     {% endif %}
+                    {% if g.user and g.user.role == 'owner' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('businesses.mine') }}">My Businesses</a>
+                    </li>
+                    {% endif %}
                     {% if g.user and g.user.role == 'admin' %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('users.list_users') }}">Users</a>

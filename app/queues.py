@@ -150,7 +150,7 @@ def index():
         "JOIN businesses b ON b.business_id = q.business_id "
         "LEFT JOIN services s ON s.service_id = q.service_id "
         "LEFT JOIN queue_entries qe ON qe.queue_id = q.queue_id "
-        "WHERE q.status = 'open' AND b.is_active = TRUE "
+        "WHERE q.status = 'open' AND q.queue_date >= CURRENT_DATE AND b.is_active = TRUE "
         "GROUP BY q.queue_id, q.business_id, b.name, b.city, s.name, "
         "         q.queue_date, q.max_capacity, q.avg_service_min, q.status "
         "ORDER BY q.queue_date DESC, b.city, b.name"
@@ -158,7 +158,7 @@ def index():
     businesses_with_queues = query(
         "SELECT b.business_id, b.name, b.city, "
         "       COUNT(DISTINCT q.queue_id) AS queue_count, "
-        "       SUM(CASE WHEN q.status = 'open' THEN 1 ELSE 0 END) AS open_count "
+        "       SUM(CASE WHEN q.status = 'open' AND q.queue_date >= CURRENT_DATE THEN 1 ELSE 0 END) AS open_count "
         "FROM businesses b "
         "JOIN queues q ON q.business_id = b.business_id "
         "WHERE b.is_active = TRUE "
@@ -183,7 +183,8 @@ def public_display(business_id):
     can_serve = _can_serve_business(business_id)
 
     queues = query(
-        "SELECT q.queue_id, q.queue_date, q.max_capacity, q.status, q.avg_service_min, "
+        "SELECT q.queue_id, q.queue_date, q.max_capacity, "
+        "       IF(q.queue_date < CURRENT_DATE, 'closed', q.status) AS status, q.avg_service_min, "
         "       COALESCE(s.name, 'All services') AS service_name, "
         "       COUNT(qe.entry_id) AS total_entries, "
         "       COALESCE(SUM(qe.status = 'waiting'), 0) AS waiting_count, "
@@ -194,7 +195,7 @@ def public_display(business_id):
         "LEFT JOIN queue_entries qe ON qe.queue_id = q.queue_id "
         "WHERE q.business_id = %s "
         "GROUP BY q.queue_id, q.queue_date, q.max_capacity, q.status, q.avg_service_min, s.name "
-        "ORDER BY (q.status = 'open') DESC, q.queue_date DESC, q.queue_id DESC "
+        "ORDER BY (q.status = 'open' AND q.queue_date >= CURRENT_DATE) DESC, q.queue_date DESC, q.queue_id DESC "
         "LIMIT 20",
         (business_id,),
     )
@@ -284,7 +285,7 @@ def join_queue(queue_id):
         # Lock the queue row so concurrent joins never collide on ticket_no or exceed max_capacity (NFR-13)
         cursor.execute(
             "SELECT q.queue_id, q.business_id, q.status, q.max_capacity, "
-            "       b.is_active AS business_active "
+            "       q.queue_date < CURRENT_DATE AS is_past, b.is_active AS business_active "
             "FROM queues q "
             "JOIN businesses b ON b.business_id = q.business_id "
             "WHERE q.queue_id = %s "
@@ -301,7 +302,7 @@ def join_queue(queue_id):
             flash("This business is currently inactive.", "warning")
             return redirect(url_for("queues.index"))
 
-        if q["status"] != "open":
+        if q["status"] != "open" or q["is_past"]:
             db.rollback()
             flash("This queue is currently closed.", "warning")
             return redirect(url_for("queues.public_display", business_id=q["business_id"]))
@@ -511,10 +512,10 @@ def update_queue(queue_id):
         try:
             max_capacity = int(request.form.get("max_capacity", q["max_capacity"]))
             avg_service_min = int(request.form.get("avg_service_min", q["avg_service_min"]))
-            if max_capacity <= 0 or avg_service_min <= 0:
+            if not 1 <= max_capacity <= 32767 or not 1 <= avg_service_min <= 32767:
                 raise ValueError
         except ValueError:
-            flash("Capacity and average service time must be positive integers.", "danger")
+            flash("Capacity and average service time must be whole numbers from 1 to 32767.", "danger")
             return redirect(url_for("queues.manage_queues", business_id=q["business_id"]))
 
         new_status = request.form.get("status", q["status"])

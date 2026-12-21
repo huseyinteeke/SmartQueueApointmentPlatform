@@ -15,7 +15,7 @@
 </ul>
 
 {% if owners %}
-<table class="table table-hover align-middle">
+<div class="table-responsive"><table class="table table-hover align-middle">
     <thead class="table-light">
         <tr><th>Owner</th><th>Company</th><th>Tax number</th><th class="text-end">Businesses</th><th>Registered</th><th>Status</th><th></th></tr>
     </thead>
@@ -41,7 +41,7 @@
         <td class="text-end">
             {% if not o.is_verified %}
             <form method="post" action="{{ url_for('admin.verify_owner', owner_id=o.owner_id) }}"
-                  onsubmit="return confirm('Verify {{ o.full_name }}?');">
+                  onsubmit="return confirm('Verify this owner?');">
                 <input type="hidden" name="status" value="{{ status }}">
                 <button class="btn btn-sm btn-success">Verify</button>
             </form>
@@ -50,7 +50,7 @@
     </tr>
     {% endfor %}
     </tbody>
-</table>
+</table></div>
 {% else %}
 <div class="alert alert-secondary">No owners in this list.</div>
 {% endif %}

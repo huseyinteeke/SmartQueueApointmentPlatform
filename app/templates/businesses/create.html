@@ -9,6 +9,7 @@
 <div class="row">
     <div class="col-lg-7">
         <form method="post" class="card card-body">
+            {% if g.user.role == 'admin' %}
             <div class="mb-3">
                 <label class="form-label" for="owner_id">Owner</label>
                 <select class="form-select" id="owner_id" name="owner_id" required>
@@ -18,6 +19,7 @@
                     {% endfor %}
                 </select>
             </div>
+            {% endif %}
             <div class="row">
                 <div class="col-md-7 mb-3">
                     <label class="form-label" for="name">Business name</label>

@@ -7,8 +7,11 @@
     <h2 class="mb-3">Users</h2>
 
     <form class="row g-2 mb-4" method="get">
+        <div class="col-md-4">
+            <input class="form-control" type="search" name="q" value="{{ search }}" placeholder="Name or e-mail" aria-label="Name or e-mail">
+        </div>
         <div class="col-auto">
-            <select name="role" class="form-select">
+            <select name="role" class="form-select" aria-label="Role">
                 <option value="">All roles</option>
                 {% for key, (label, color) in role_labels.items() %}
                 <option value="{{ key }}" {% if selected_role == key %}selected{% endif %}>{{ label }}</option>
@@ -16,15 +19,22 @@
             </select>
         </div>
         <div class="col-auto">
-            <button type="submit" class="btn btn-outline-primary">Filter</button>
-            {% if selected_role %}
+            <select name="status" class="form-select" aria-label="Status">
+                <option value="">All statuses</option>
+                <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active</option>
+                <option value="inactive" {% if selected_status == 'inactive' %}selected{% endif %}>Inactive</option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-outline-primary">Search</button>
+            {% if selected_role or selected_status or search %}
             <a href="{{ url_for('users.list_users') }}" class="btn btn-outline-secondary">Clear</a>
             {% endif %}
         </div>
     </form>
 
     {% if users %}
-    <table class="table table-hover align-middle">
+    <div class="table-responsive"><table class="table table-hover align-middle">
         <thead class="table-dark">
             <tr>
                 <th>#</th>
@@ -61,8 +71,8 @@
             </tr>
         {% endfor %}
         </tbody>
-    </table>
-    <p class="text-muted small">{{ users | length }} user(s) found.</p>
+    </table></div>
+    <p class="text-muted small">{{ total }} user(s) found.{% if total > users | length %} Showing the first {{ users | length }}; use the search to narrow the list.{% endif %}</p>
     {% else %}
     <div class="alert alert-secondary">No users found.</div>
     {% endif %}

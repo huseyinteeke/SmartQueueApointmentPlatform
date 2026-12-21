@@ -23,6 +23,10 @@
                 {% endfor %}
             </select>
         </div>
+        <div class="col-sm-12">
+            <label class="form-label" for="note">Note <small class="text-muted">(optional)</small></label>
+            <input class="form-control" id="note" name="note" maxlength="255" value="{{ form.get('note', '') }}">
+        </div>
         <div class="col-sm-auto">
             <button class="btn btn-primary" type="submit">Record Time Off</button>
         </div>

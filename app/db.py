@@ -52,5 +52,11 @@ def execute(sql, params=None):
         cursor.close()
 
 
+def like_pattern(term):
+    """Build a LIKE pattern for a contains search; % and _ typed by the user are matched literally."""
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 def init_app(app):
     app.teardown_appcontext(close_db)

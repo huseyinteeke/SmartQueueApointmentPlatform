@@ -1,50 +1,35 @@
-# BeeBooking – Test Kullanıcıları
+# BeeBooking test accounts
 
-Tüm seed hesaplarının şifresi: `Test1234!`
+These accounts are created by the seed script and exist only in the local sample database.
+**Password of every account: `Test1234!`**
 
-## Admin
+| Role | E-mail | Notes |
+|---|---|---|
+| Admin | `admin@beebooking.test` | Created by the seed script |
+| Business owner | `owner1@beebooking.test`, `owner2@beebooking.test`, ... | Each owner sees only their own businesses |
+| Employee | `employee1@beebooking.test`, `employee2@beebooking.test`, ... | Each employee works at one business |
+| Customer | `customer1@beebooking.test`, `customer2@beebooking.test`, ... | |
 
-| Alan     | Değer                  |
-|----------|------------------------|
-| E-posta  | `admin@beebooking.dev` |
-| Şifre    | `Test1234!`            |
-| Rol      | `admin`                |
-
-## Business Owner (seed'den herhangi biri)
-
-```sql
-SELECT email, full_name FROM users WHERE role = 'owner' LIMIT 10;
-```
-
-| Alan    | Değer       |
-|---------|-------------|
-| Şifre   | `Test1234!` |
-| Rol     | `owner`     |
-
-## Customer (seed'den herhangi biri)
+To find the owner and the employees of one business (example: business 1):
 
 ```sql
-SELECT email, full_name FROM users WHERE role = 'customer' LIMIT 10;
+SELECT u.email, u.role
+FROM businesses b
+JOIN business_owners bo ON bo.owner_id = b.owner_id
+JOIN users u ON u.user_id = bo.user_id
+WHERE b.business_id = 1
+UNION ALL
+SELECT u.email, u.role
+FROM employees e
+JOIN users u ON u.user_id = e.user_id
+WHERE e.business_id = 1 AND e.is_active = TRUE;
 ```
 
-| Alan    | Değer       |
-|---------|-------------|
-| Şifre   | `Test1234!` |
-| Rol     | `customer`  |
+## Loading the sample data
 
-## Seed Verisi Yükleme
+`schema.sql` drops and recreates all tables, and `--reset` deletes all existing rows, so existing data is lost.
 
-```bash
-# 1. Şemayı uygula
-mysql -u smartqueue_app -p smartqueue < sql/schema.sql
-
-# 2. Seed'i çalıştır
-python -m Dataset_insert.faker_worker
-```
-
-Seed sonrası admin hesabını oluşturmak için:
-
-```sql
--- Normal hesapla kayıt ol, sonra:
-UPDATE users SET role = 'admin' WHERE email = 'admin@beebooking.dev';
+```powershell
+Get-Content sql/schema.sql | mysql -u smartqueue_app -p smartqueue
+python -m Dataset_insert.faker_worker --reset
 ```

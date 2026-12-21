@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}My businesses - Smart Queue{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">My businesses</h1>
+    <a href="{{ url_for('businesses.create') }}" class="btn btn-primary">New business</a>
+</div>
+
+{% if businesses %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-light">
+            <tr><th>Business</th><th>Category</th><th>City</th><th class="text-end">Active services</th>
+                <th class="text-end">Active employees</th><th class="text-end">Appointments today</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for b in businesses %}
+        <tr>
+            <td><a class="fw-semibold" href="{{ url_for('businesses.detail', business_id=b.business_id) }}">{{ b.name }}</a></td>
+            <td>{{ categories[b.category] }}</td>
+            <td>{{ b.city }}</td>
+            <td class="text-end">{{ b.services }}</td>
+            <td class="text-end">{{ b.employees }}</td>
+            <td class="text-end">{{ b.today_appointments }}</td>
+            <td>{% if b.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+            <td class="text-end text-nowrap">
+                {% if b.is_active %}
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('appointments.business_schedule', business_id=b.business_id) }}">Schedule</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('businesses.edit', business_id=b.business_id) }}">Edit</a>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-info">You have no businesses yet. Create your first business to add services and employees.</div>
+{% endif %}
+{% endblock %}

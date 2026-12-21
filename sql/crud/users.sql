@@ -21,6 +21,20 @@ UPDATE users
 SET full_name = 'Ayşe Yılmaz Demir', phone = '0532 444 55 66'
 WHERE user_id = @user_id;
 
+-- U: change password (FR-03). The application first checks the current password against the stored hash.
+UPDATE users
+SET password_hash = 'scrypt:new-placeholder-hash'
+WHERE user_id = @user_id;
+
+-- R: the admin searches users by name or e-mail with role and status filters (FR-07)
+SELECT user_id, full_name, email, phone, role, is_active, created_at
+FROM users
+WHERE (full_name LIKE '%Demir%' OR email LIKE '%Demir%')
+  AND role = 'customer'
+  AND is_active = TRUE
+ORDER BY role, full_name, user_id
+LIMIT 200;
+
 -- D: delete own account (FR-03) is a soft delete, the row is kept for appointment and queue history
 UPDATE users
 SET full_name = 'Deleted user',

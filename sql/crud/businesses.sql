@@ -31,6 +31,19 @@ FROM businesses
 WHERE is_active = TRUE AND city = 'Ankara' AND category = 'barber'
 ORDER BY name;
 
+-- R: search active businesses by name (FR-06)
+SELECT business_id, name, category, city, address, phone
+FROM businesses
+WHERE is_active = TRUE AND name LIKE '%Berber%'
+ORDER BY city, name;
+
+-- R: average rating shown on the business page (FR-06)
+SELECT ROUND(AVG(r.rating), 2) AS avg_rating, COUNT(r.review_id) AS review_count
+FROM reviews r
+JOIN appointments a ON a.appointment_id = r.appointment_id
+JOIN services s     ON s.service_id = a.service_id
+WHERE s.business_id = @business_id;
+
 -- R: business page with its opening hours (FR-05, FR-06)
 SELECT b.name, h.day_of_week, h.open_time, h.close_time, h.is_closed
 FROM businesses b
@@ -50,6 +63,10 @@ JOIN businesses b ON b.business_id = h.business_id
 JOIN business_owners o ON o.owner_id = b.owner_id
 SET h.open_time = '10:00', h.close_time = '16:00', h.is_closed = FALSE
 WHERE h.business_id = @business_id AND h.day_of_week = 6 AND o.user_id = @logged_in_user;
+
+-- U: the admin deactivates and reactivates a business (FR-07)
+UPDATE businesses SET is_active = FALSE WHERE business_id = @business_id;
+UPDATE businesses SET is_active = TRUE  WHERE business_id = @business_id;
 
 -- D: delete only when there is no appointment or queue history, otherwise deactivate (FR-04, FR-07).
 -- business_hours, categories and services are removed with ON DELETE CASCADE.

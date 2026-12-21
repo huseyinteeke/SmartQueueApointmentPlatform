@@ -13,15 +13,37 @@
                 <h1 class="h3 mb-1">{{ b["name"] }}</h1>
                 <span class="badge bg-secondary">{{ categories.get(b["category"],b["category"]) }}</span>
             </div>
+            <p class="mb-1">
+                {% if rating["review_count"] %}
+                <span class="text-warning">&#9733;</span> <strong>{{ rating["avg_rating"] }}</strong>
+                <span class="text-muted">({{ rating["review_count"] }} reviews)</span>
+                {% else %}
+                <span class="text-muted">No reviews yet</span>
+                {% endif %}
+            </p>
             <p class="text-muted mb-3">Owner: {{ b["owner_name"] }}</p>
+            {% if not b["is_active"] %}
+            <div class="alert alert-warning">
+                This business is inactive. Only its owner and the administrator can see this page,
+                and an administrator can reactivate it.
+                {% if g.user.role == 'admin' %}
+                <form method="post" action="{{ url_for('admin.set_business_active', business_id=b['business_id']) }}" class="mt-2"
+                      onsubmit="return confirm('Reactivate this business?');">
+                    <input type="hidden" name="active" value="1">
+                    <button class="btn btn-sm btn-success">Reactivate business</button>
+                </form>
+                {% endif %}
+            </div>
+            {% endif %}
             {% if b["description"] %}
                 <p>{{ b["description"] }}</p>
             {% endif %}
             <ul class="list-unstyled">
                 <li><strong>City:</strong> {{ b["city"] }}</li>
                 <li><strong>Address:</strong> {{ b["address"] }}</li>
-                <li><strong>Phone:</strong> {{ b["phone"] }}</li>
+                <li><strong>Phone:</strong> {{ b["phone"] or "-" }}</li>
             </ul>
+            {% if b["is_active"] %}
             <div class="d-flex flex-wrap gap-2">
                 <a class="btn btn-primary" href="{{ url_for('services.list_buss_service', business_id=b['business_id']) }}">List Services</a>
                 {% if g.user and g.user.role == 'customer' %}
@@ -43,12 +65,32 @@
                 <a class="btn btn-outline-secondary" href="{{ url_for('businesses.edit', business_id=b['business_id']) }}">Edit business</a>
                 {% endif %}
             </div>
+            {% endif %}
         </div>
     </div>
-    <div class="row">
-        <div class="col">
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <h2 class="h5 mb-3">Services</h2>
+            {% if services %}
+            <div class="table-responsive"><table class="table table-sm align-middle">
+                <thead class="table-light"><tr><th>Service</th><th class="text-end">Duration</th><th class="text-end">Price</th></tr></thead>
+                <tbody>
+                    {% for s in services %}
+                    <tr>
+                        <td><a href="{{ url_for('services.detail', service_id=s['service_id']) }}">{{ s["name"] }}</a></td>
+                        <td class="text-end">{{ s["duration_min"] }} min</td>
+                        <td class="text-end">{{ "%.2f"|format(s["price"]) }} TL</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table></div>
+            {% else %}
+            <p class="text-muted">No active services.</p>
+            {% endif %}
+        </div>
+        <div class="col-lg-5">
             <h2 class="h5 mb-3">Opening Hours</h2>
-            <table class="table table-sm w-auto">
+            <div class="table-responsive"><table class="table table-sm w-auto">
                 <tbody>
                     {% for h in hours %}
                     <tr>
@@ -57,7 +99,7 @@
                     </tr>
                     {% endfor %}
                 </tbody>
-            </table>
+            </table></div>
         </div>
     </div>
 </div>
