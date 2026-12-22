@@ -590,6 +590,18 @@ Account deletion (FR-03) & M1: a user deletes the account & The account is anony
 \texttt{employee\_time\_off} columns & The M2 table description listed \texttt{time\_off\_id}, \texttt{employee\_id}, \texttt{start\_date}, \texttt{end\_date} and \texttt{reason} only & The implemented table also has \texttt{note VARCHAR(255) NULL}, \texttt{created\_at} and \texttt{UNIQUE (employee\_id, start\_date)}. \path{sql/schema.sql} has contained them since its first commit, and Figure 3 shows them. & The M2 document had omitted these columns. The note keeps leave details (FR-18) and the unique key blocks duplicate leave entries. \\ \hline
 \end{longtable}
 
+\textbf{Response to the Milestone 3 feedback.} Every point raised in the Milestone 3 evaluation was completed in the final version:
+
+\begin{longtable}{|>{\raggedright\arraybackslash}p{0.30\linewidth}|>{\raggedright\arraybackslash}p{0.40\linewidth}|>{\raggedright\arraybackslash}p{0.20\linewidth}|}
+\hline
+\rowcolor{headgray}\textbf{M3 feedback} & \textbf{Final implementation} & \textbf{Evidence} \\ \hline
+\endhead
+Missing employee management templates and flows (creation, title update, deactivation, weekly schedules, time off) & Templates \path{app/templates/employees/} (\texttt{create}, \texttt{manage}, \texttt{schedule}, \texttt{time\_off}, \texttt{report}) and 11 routes in \path{app/employees.py}: create, list, edit title, deactivate, reactivate, remove, add/edit/remove shifts, add/remove time off, all with validation and transactions & Section 4.1, 4.2; Employee evidence 1--3 \\ \hline
+Employee reporting not integrated into Flask (FR-20, FR-21) & FR-20: employees open \textbf{My Schedule} (\path{/appointments/schedule}) with weekly shifts and the day's appointments. FR-21: owners open \path{/businesses/<id>/employees/report}, which runs Q-05 and Q-06 for a date range & Section 4.4 (Q-05, Q-06), 5.4; Employee evidence 4, 6 \\ \hline
+Missing password change (FR-03) & POST \path{/users/<id>/password}: only the account holder, current password checked with \texttt{check\_password\_hash()}, new salted hash stored & Section 4.2 (Profile, password), 5.5 test log; Auth evidence 4 \\ \hline
+Customer and business selectors in appointment operations & Selectors removed. The customer is always \texttt{g.user["user\_id"]}; every route uses \texttt{@login\_required} / \texttt{@roles\_required} and ownership checks in SQL (\texttt{a.customer\_id = \%s}, owner chain through \texttt{business\_owners.user\_id}), so no user can act for another customer or owner & Section 2.5, 5.5 (26/26 RBAC checks); Appointment evidence 4 \\ \hline
+\end{longtable}
+
 % ─────────────────────────────────────────────────────────────
 \section*{3. Normalization Documentation [3 Points]}
 
